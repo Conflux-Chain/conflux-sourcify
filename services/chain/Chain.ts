@@ -285,14 +285,6 @@ export class Chain extends SourcifyChain {
     transactionHash: string,
     creatorTx?: TransactionResponse
   ): Promise<{ creationBytecode: string; txReceipt: TransactionReceipt }> => {
-    if (!this.corespace) {
-      return this.baseGetContractCreationBytecodeAndReceipt(
-        address,
-        transactionHash,
-        creatorTx
-      );
-    }
-
     const txReceipt = await this.getTxReceipt(transactionHash);
     if (!creatorTx) creatorTx = await this.getTx(transactionHash);
 
