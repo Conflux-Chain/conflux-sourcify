@@ -215,7 +215,10 @@ export function getVerificationErrorMessage(
     case "constructor_args_not_match":
       return "Invalid constructor arguments provided. It doesn't match the constructor arguments of the contract.";
     case "internal_error":
-      return "The server encountered an unexpected error.";
+      return (
+        (params as any).message ||
+        "The server encountered an unexpected error."
+      );
     default:
       return getErrorMessageFromCode(params as SourcifyLibErrorParameters);
   }
