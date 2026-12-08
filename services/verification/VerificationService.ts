@@ -275,14 +275,32 @@ export class VerificationService {
       return verificationId;
     }
 
-    const foundCreationTxHash =
-      creationTransactionHash ||
-      (await getCreatorTx(chain, address)) ||
-      undefined;
-
-    const { creationBytecode } = foundCreationTxHash ?
-      await chain.getContractCreationBytecodeAndReceipt(address, foundCreationTxHash) :
-      {};
+    let foundCreationTxHash = creationTransactionHash || undefined;
+    let creationBytecode: string | undefined;
+    try {
+      foundCreationTxHash =
+        foundCreationTxHash ||
+        (await getCreatorTx(chain, address)) ||
+        undefined;
+      creationBytecode = foundCreationTxHash
+        ? (await chain.getContractCreationBytecodeAndReceipt(address, foundCreationTxHash)).creationBytecode
+        : undefined;
+    } catch (error: any) {
+      // Creation lookup errors are part of the verification job result.  Do
+      // not reject the HTTP request: clients poll the job and need the actual
+      // reason (for example an address/transaction mismatch).
+      await this.store.setJobError(verificationId, new Date(), {
+        customCode: "internal_error",
+        errorId: uuidv4(),
+        creationTransactionHash: foundCreationTxHash,
+        errorData: {
+          message: error?.message || String(error),
+          address,
+          creationTransactionHash: foundCreationTxHash,
+        },
+      } as any);
+      return verificationId;
+    }
 
     await this.store
       .insertNewSimilarContract(
