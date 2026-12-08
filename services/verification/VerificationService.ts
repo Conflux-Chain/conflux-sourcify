@@ -292,6 +292,7 @@ export class VerificationService {
       await this.store.setJobError(verificationId, new Date(), {
         customCode: "internal_error",
         errorId: uuidv4(),
+        creationTransactionHash: foundCreationTxHash,
         errorData: {
           message: error?.message || String(error),
           address,
