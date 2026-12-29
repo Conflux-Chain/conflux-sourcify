@@ -1,3 +1,4 @@
+import { compilerArtifacts, UnsupportedCompilerError } from "../../services/compiler/manifest";
 import { Request, Response, NextFunction } from "express";
 import {
   AlreadyVerifiedError,
@@ -147,13 +148,19 @@ export function validateStandardJsonInput(
       "Standard JSON input must contain a language field.",
     );
   }
-  if (!stdJsonInput.sources || typeof stdJsonInput.sources !== "object" || Array.isArray(stdJsonInput.sources)) {
+  if (
+    !stdJsonInput.sources ||
+    typeof stdJsonInput.sources !== "object" ||
+    Array.isArray(stdJsonInput.sources)
+  ) {
     throw new InvalidParametersError(
       "Standard JSON input must contain a sources field.",
     );
   }
   if (
-    Object.values(stdJsonInput.sources).some((source) => !source?.content || typeof source.content !== "string")
+    Object.values(stdJsonInput.sources).some(
+      (source) => !source?.content || typeof source.content !== "string",
+    )
   ) {
     throw new InvalidParametersError(
       "Standard JSON input must contain a content field for each source.",
@@ -230,6 +237,26 @@ export function validateCompilerVersion(
   next();
 }
 
+function requireSupportedCompiler(language: string, version: string) {
+  try {
+    compilerArtifacts(language, version);
+  } catch (error) {
+    if (error instanceof UnsupportedCompilerError) {
+      throw new InvalidParametersError(error.message);
+    }
+    throw error;
+  }
+}
+
+export function validateCompilerAvailability(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  requireSupportedCompiler(req.body.stdJsonInput.language, req.body.compilerVersion);
+  next();
+}
+
 export function validateMetadata(
   req: Request,
   res: Response,
@@ -243,7 +270,7 @@ export function validateMetadata(
   if (!metadata.compiler) {
     throw new InvalidParametersError("Metadata must contain a compiler field.");
   }
-  if (!metadata.compiler.version) {
+  if (typeof metadata.compiler.version !== "string" || !metadata.compiler.version) {
     throw new InvalidParametersError(
       "Metadata must contain a compiler.version field.",
     );
@@ -263,6 +290,10 @@ export function validateMetadata(
     throw new InvalidParametersError("Metadata must contain a sources field.");
   }
 
+  requireSupportedCompiler(
+    metadata.language,
+    metadata.compiler.version.replace(/^v/, "").replace("-ci.", "-nightly."),
+  );
   next();
 }
 
@@ -329,7 +360,12 @@ export function validateAndNormalizeFeInput(
       if (!contractPath.startsWith("src/")) {
         contractPath = `src/${contractPath}`;
       }
-      if (!Object.prototype.hasOwnProperty.call(req.body.stdJsonInput.sources, contractPath)) {
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          req.body.stdJsonInput.sources,
+          contractPath,
+        )
+      ) {
         throw new InvalidParametersError(
           'For Fe contracts, contractIdentifier path must be a "src/**/*.fe" path ' +
           '(e.g. "src/lib.fe:Counter" or "src/counter.fe:Counter").',

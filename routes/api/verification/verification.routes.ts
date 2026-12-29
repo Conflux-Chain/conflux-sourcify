@@ -8,6 +8,7 @@ import {
   validateStandardJsonInput,
   validateAndNormalizeFeInput,
   validateCompilerVersion,
+  validateCompilerAvailability,
   validateSources
 } from "../middlewares";
 import {
@@ -29,6 +30,7 @@ router
     validateAndNormalizeFeInput,
     validateContractIdentifier,
     validateCompilerVersion,
+    validateCompilerAvailability,
     checkIfAlreadyVerified,
     checkIfJobIsAlreadyRunning,
     verifyFromJsonInputEndpoint,

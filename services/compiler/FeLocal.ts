@@ -1,3 +1,4 @@
+import { compilerArtifacts, verifyArtifact } from "./manifest";
 import type {
   IFeCompiler,
   FeJsonInput,
@@ -11,6 +12,8 @@ export class FeLocal implements IFeCompiler {
 
   async compile(version: string, feJsonInput: FeJsonInput): Promise<FeOutput> {
     if (!validFeInput(feJsonInput)) throw new Error("Invalid Fe input");
+    const [file] = compilerArtifacts("Fe", version);
+    await verifyArtifact(this.feRepoPath, file);
     return await useFeCompiler(this.feRepoPath, version, feJsonInput);
   }
 }
