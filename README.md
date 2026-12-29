@@ -61,6 +61,7 @@ SOLC_REPO_BIN=./solc-repo/bin
 SOLC_REPO_JS=./solc-repo/js
 VYPER_REPO=./vyper-repo
 FE_REPO=./fe-repo
+COMPILER_MANIFEST=./compiler-manifest.sha256
 
 CHAIN_1_RPC_1=http://test.confluxrpc.com
 CHAIN_1_RPC_2=http://test-internal.confluxrpc.com
@@ -75,6 +76,34 @@ CHAIN_8889_RPC_1=http://net8889eth.confluxrpc.com/
 ```
 
 To enable DingTalk or Telegram alerts, or to access an Etherscan API that requires authentication, configure the `DINGTALK_*`, `TELEGRAM_*`, and `ETHERSCAN_API_KEY` variables as needed.
+
+### Preinstall trusted compilers
+
+Compose fixes the four repository paths and the manifest path inside the container.
+The environment variables above apply to direct Node runs. Prepare a fresh release
+directory with the following files before creating the verification container.
+
+| Manifest key | Host location |
+| --- | --- |
+| `bin/solc-<platform>-v<version>` | `solc-repo/bin/` |
+| `js/soljson-v<version>.js` | `solc-repo/js/` |
+| `vyper/vyper.<version>.<platform>` | `vyper-repo/` |
+| `fe/fe-<version>-<platform>` | `fe-repo/` |
+
+1. Review each version, platform, publisher and SHA-256 independently. Use official
+   release metadata or an approved build attestation. Never derive trust from the
+   runtime cache. Keep the reviewed list outside the compiler directories.
+2. Supply `compiler-manifest.sha256` at the project root. Each line contains a
+   lowercase SHA-256, two spaces and one manifest key. Include solc-js for every
+   Solidity or Yul version, including native builds, to cover recompilation.
+3. Stage regular files under `bin/`, `js/`, `vyper/` and `fe/` in a clean
+   directory. Run `sha256sum --check --strict /path/to/compiler-manifest.sha256`
+   there. Install only approved files into the host locations above. Make native
+   binaries executable. Reject symlinks. Create empty directories for unused modes.
+4. Keep all five mounts read-only. Never change a live repository in place.
+   Recreate the container against a complete, reviewed snapshot for updates or
+   rollback. A missing or malformed manifest prevents startup. Missing or
+   mismatched artifacts fail verification and require operator intervention.
 
 ### 3. Build the Image
 

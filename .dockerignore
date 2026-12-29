@@ -10,3 +10,4 @@ docker-compose.yaml
 solc-repo
 vyper-repo
 fe-repo
+compiler-manifest.sha256
