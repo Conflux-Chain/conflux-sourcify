@@ -1,7 +1,11 @@
+import { throws } from "node:assert/strict";
 import type { Request, Response } from "express";
 import { expect } from "chai";
 import * as sinon from "sinon";
-import { validateCompilerVersion } from "../../../routes/api/middlewares";
+import {
+  validateAndNormalizeFeInput,
+  validateCompilerVersion,
+} from "../../../routes/api/middlewares";
 import { InvalidParametersError } from "../../../routes/api/errors";
 
 describe("validateCompilerVersion middleware", () => {
@@ -159,6 +163,15 @@ describe("validateCompilerVersion middleware", () => {
     );
   });
 
+  testValidVersions(["v26.0.0-alpha.12"], "Fe", "accepts a Fe release");
+  for (const language of ["Fe", "Vyper", "Yul"]) {
+    testInvalidVersions(
+      ["unlisted", "vv0.8.26+commit.8a97fa7a"],
+      language,
+      `rejects malformed ${language} versions`,
+    );
+  }
+
   describe("Vyper version validation", () => {
     const validVyperVersions = [
       // With v prefix
@@ -180,6 +193,50 @@ describe("validateCompilerVersion middleware", () => {
       validVyperVersions,
       "Vyper",
       "should accept all Vyper versions (permissive validation)",
+    );
+  });
+});
+
+describe("Fe input normalization", () => {
+  const source = { content: "// fixture" };
+  function normalize(sources: Record<string, unknown>, settings = {}) {
+    const body = {
+      stdJsonInput: { language: "Fe", sources, settings },
+      contractIdentifier: "lib.fe:Counter",
+    };
+    validateAndNormalizeFeInput(
+      { body } as Request,
+      {} as Response,
+      sinon.spy(),
+    );
+    return body;
+  }
+
+  it("keeps nested modules and normalizes the target with the sources", () => {
+    const body = normalize({ "lib.fe": source, "math/add.fe": source });
+    expect(Object.keys(body.stdJsonInput.sources)).to.deep.equal([
+      "src/lib.fe",
+      "src/math/add.fe",
+    ]);
+    expect(body.contractIdentifier).to.equal("src/lib.fe:Counter");
+  });
+
+  it("rejects the entire source set if any entry is not a canonical Fe file", () => {
+    for (const key of ["src/info.txt", "src/./helper.fe", "src//helper.fe"]) {
+      throws(
+        () => normalize({ "src/lib.fe": source, [key]: source }),
+        InvalidParametersError,
+      );
+    }
+  });
+
+  it("accepts only inline source text and empty Fe settings", () => {
+    for (const entry of [{ content: 1 }, { ...source, link: "fixture" }]) {
+      throws(() => normalize({ "lib.fe": entry }), InvalidParametersError);
+    }
+    throws(
+      () => normalize({ "lib.fe": source }, { custom: true }),
+      InvalidParametersError,
     );
   });
 });

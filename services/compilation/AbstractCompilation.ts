@@ -25,11 +25,6 @@ import {
 } from "@ethereum-sourcify/compilers-types";
 import logger from "../log/logger";
 
-function cleanCompilerVersion(version: string): string {
-  // Remove non-numerical characters from the beginning of the version string
-  return version.replace(/^[^\d]*/, '');
-}
-
 export abstract class AbstractCompilation {
   /**
    * Constructor parameters
@@ -63,7 +58,7 @@ export abstract class AbstractCompilation {
     compilerVersion: string,
     jsonInput: SolidityJsonInput | VyperJsonInput | FeJsonInput,
   ) {
-    this.compilerVersion = cleanCompilerVersion(compilerVersion);
+    this.compilerVersion = compilerVersion.replace(/^v/, "");
     this.jsonInput = structuredClone(jsonInput);
   }
 

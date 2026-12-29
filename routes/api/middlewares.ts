@@ -7,6 +7,7 @@ import {
   InvalidParametersError as InvalidParameterError,
   InvalidParametersError,
 } from "./errors";
+import { validCompilerVersion, validFeInput } from "../../services/compiler/inputs";
 import { getAddress } from "ethers";
 import {
   FIELDS_TO_STORED_PROPERTIES,
@@ -146,13 +147,13 @@ export function validateStandardJsonInput(
       "Standard JSON input must contain a language field.",
     );
   }
-  if (!stdJsonInput.sources) {
+  if (!stdJsonInput.sources || typeof stdJsonInput.sources !== "object" || Array.isArray(stdJsonInput.sources)) {
     throw new InvalidParametersError(
       "Standard JSON input must contain a sources field.",
     );
   }
   if (
-    Object.values(stdJsonInput.sources).some((source) => !source["content"])
+    Object.values(stdJsonInput.sources).some((source) => !source?.content || typeof source.content !== "string")
   ) {
     throw new InvalidParametersError(
       "Standard JSON input must contain a content field for each source.",
@@ -192,7 +193,7 @@ export function validateContractIdentifier(
   res: Response,
   next: NextFunction,
 ) {
-  if (!req.body.contractIdentifier) {
+  if (typeof req.body.contractIdentifier !== "string" || !req.body.contractIdentifier) {
     throw new InvalidParametersError("Contract identifier is required");
   }
 
@@ -212,7 +213,7 @@ export function validateCompilerVersion(
   next: NextFunction,
 ) {
   let compilerVersion = req.body.compilerVersion;
-  if (!compilerVersion) {
+  if (typeof compilerVersion !== "string" || !compilerVersion) {
     throw new InvalidParametersError("Compiler version is required.");
   }
 
@@ -220,20 +221,10 @@ export function validateCompilerVersion(
     compilerVersion = compilerVersion.slice(1);
   }
 
-  // Validate based on language if available
   const language = req.body.stdJsonInput?.language;
-  if (language === "Solidity") {
-    // Solidity version pattern: 0.8.7+commit.e28d00a7 or 0.8.31-nightly.2025.8.11+commit.635fe8f8
-    const solidityPattern =
-      /^\d+\.\d+\.\d+(-nightly\.\d{4}\.\d+\.\d+)?\+commit\.[a-f0-9]{8}$/;
-    if (!solidityPattern.test(compilerVersion)) {
-      throw new InvalidParametersError(
-        `Invalid Solidity compiler version format: ${compilerVersion}. Expected format: x.y.z+commit.xxxxxxxx or x.y.z-nightly.yyyy.m.d+commit.xxxxxxxx`,
-      );
-    }
+  if (!validCompilerVersion(language, compilerVersion)) {
+    throw new InvalidParametersError("Invalid compiler version or language.");
   }
-  // For Vyper and other languages, we can't do much validation here due to inconsistent naming.
-  // It will throw if it can't download the version.
 
   req.body.compilerVersion = compilerVersion;
   next();
@@ -318,11 +309,15 @@ export function validateAndNormalizeFeInput(
     req.body.stdJsonInput = { ...stdJsonInput, sources: normalized };
   }
 
+  if (!validFeInput(req.body.stdJsonInput)) {
+    throw new InvalidParametersError("Invalid Fe sources or settings.");
+  }
+
   // Normalize contractIdentifier for Fe:
   // - Must include a colon, e.g. "src/lib.fe:Counter" or "src/counter.fe:Counter"
   // - Path must start with "src/" and end with ".fe"
   const ci: string | undefined = req.body.contractIdentifier;
-  if (ci) {
+  if (typeof ci === "string" && ci) {
     const colonIdx = ci.lastIndexOf(":");
     if (colonIdx === -1) {
       throw new InvalidParametersError(
@@ -334,7 +329,7 @@ export function validateAndNormalizeFeInput(
       if (!contractPath.startsWith("src/")) {
         contractPath = `src/${contractPath}`;
       }
-      if (!contractPath.endsWith(".fe")) {
+      if (!Object.prototype.hasOwnProperty.call(req.body.stdJsonInput.sources, contractPath)) {
         throw new InvalidParametersError(
           'For Fe contracts, contractIdentifier path must be a "src/**/*.fe" path ' +
           '(e.g. "src/lib.fe:Counter" or "src/counter.fe:Counter").',

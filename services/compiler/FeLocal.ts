@@ -4,11 +4,13 @@ import type {
   FeOutput,
 } from "@ethereum-sourcify/lib-sourcify";
 import { useFeCompiler } from "@ethereum-sourcify/compilers";
+import { validFeInput } from "./inputs";
 
 export class FeLocal implements IFeCompiler {
   constructor(private feRepoPath: string) {}
 
   async compile(version: string, feJsonInput: FeJsonInput): Promise<FeOutput> {
+    if (!validFeInput(feJsonInput)) throw new Error("Invalid Fe input");
     return await useFeCompiler(this.feRepoPath, version, feJsonInput);
   }
 }
