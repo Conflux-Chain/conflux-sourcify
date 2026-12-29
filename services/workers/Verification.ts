@@ -593,6 +593,8 @@ export class Verification {
       extractCallProtectionTransformation(
         this.compilation.runtimeBytecode,
         this.onchainRuntimeBytecode,
+        this.compilation.language,
+        this.address,
       );
 
     // Handle immutable references
