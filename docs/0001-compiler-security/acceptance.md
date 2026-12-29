@@ -5,14 +5,14 @@
 ## 对照流程
 
 1. 两份干净源码使用同一 Node 22、npm、平台和可信编译器集合。记录 Git 版本、锁文件摘要、配置和制品摘要。禁止生产配置、现场样本及真实业务凭据。
-2. 每组使用可销毁的独立 MySQL 和本地 Hardhat。先验证连接目标与测试账号权限。[ServerFixture](../../test/helpers/ServerFixture.ts) 会[清空多张表](../../test/helpers/helpers.ts)。测试初始化还会重建 Solidity 缓存，只给测试副本写权限。
+2. 每组使用可销毁的独立 MySQL 和本地 Hardhat。先验证连接目标与测试账号权限。[ServerFixture](../../test/helpers/ServerFixture.ts) 会[清空多张表](../../test/helpers/helpers.ts)。T01、T02 的旧初始化用例会删除缓存，只能使用可销毁副本。T03 起挂载四个只读仓库与独立清单。
 3. 分别运行 `npm ci`、`npm ls --all`、`npm run build`、`npm run lint`、`npm run test:unit`、`npm test`。记录附加参数。lint 若提前退出，分别跑 ESLint 和 tsc。
 4. 核对 [Mocha 全局匹配](../../.mocharc.json) 和实际套件。基线有 8 个单元、11 个集成测试文件。按完整用例名对比，重复发现的套件不累计。区分失败、跳过、未注册、未执行、模拟和真实编译。
 5. 最终在目标架构镜像重跑关键流程。只提交脱敏摘要，记录每项预期、结果、限制和复测版本。
 
 ## 安全验收 · T04
 
-使用空白任务目录、无害标记文件和专用编译器副本。每次核对返回状态、目录快照和制品摘要。
+按 [README](../../README.md#preinstall-trusted-compilers) 预置可信测试制品。在断网容器中完成构建，设置 FE_REPO 和 COMPILER_MANIFEST，另运行 `node --test test/security/fe-workspace.cjs`。使用空白任务目录、无害标记文件和专用编译器副本。每次核对返回状态、目录快照和制品摘要。
 
 | ID | 场景与断言 |
 |---|---|
