@@ -1,6 +1,6 @@
 # Linux AMD64 compiler candidates
 
-This draft is for isolated tests. Production approval is pending. The release operator must use an independently approved Git revision. Do not derive trust from installed files.
+[ADR-0012](../docs/decisions.md#adr-0012) records the approved digest exceptions. Deployment approval is pending. The release operator must use an independently approved Git revision. Do not derive trust from installed files.
 
 The [manifest](linux-amd64/compiler-manifest.sha256) contains only SHA-256 and artifact keys. The [tools](../scripts/compiler_manifest.py) derive the download location from each key. Review changes with the [runbook](../docs/0001-compiler-security/operations.md#t07).
 
