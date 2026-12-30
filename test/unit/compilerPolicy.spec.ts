@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import sinon from "sinon";
+import { validCompilerVersion } from "../../services/compiler/inputs";
+import { compilerArtifacts } from "../../services/compiler/manifest";
 import { SolcLocal } from "../../services/compiler/SolcLocal";
 import { FeLocal } from "../../services/compiler/FeLocal";
 import { VyperLocal } from "../../services/compiler/VyperLocal";
@@ -39,6 +41,26 @@ describe("preinstalled compilers", () => {
     else process.env.COMPILER_MANIFEST = previous;
     fs.rmSync(root, { recursive: true, force: true });
     expect(fetchStub.called).to.equal(false);
+  });
+
+  it("requires an exact manifest entry for each early soljson build", () => {
+    for (const early of ["0.1.1+commit.6ff4cd6", "0.1.2+commit.d0d36e3"]) {
+      expect(validCompilerVersion("Solidity", early)).to.equal(true);
+      expect(() => compilerArtifacts("Solidity", early)).to.throw(
+        "Unsupported compiler",
+      );
+      const file = `soljson-v${early}.js`;
+      fs.writeFileSync(
+        process.env.COMPILER_MANIFEST!,
+        `${digest}  js/${file}\n`,
+      );
+      expect(compilerArtifacts("Solidity", early)).to.deep.equal([
+        { repo: "js", name: file, digest },
+      ]);
+    }
+    for (const other of ["0.1.1+commit.6ff4cd7", "0.1.3+commit.d0d36e3"]) {
+      expect(validCompilerVersion("Solidity", other)).to.equal(false);
+    }
   });
 
   it("fails closed on missing, malformed or duplicate trust records", async () => {
