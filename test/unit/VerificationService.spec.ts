@@ -95,15 +95,16 @@ describe("VerificationService", function() {
     };
 
     // Call the method that should handle worker errors
-    verificationService.verifyFromConfluxscanViaWorker(
-      "test-endpoint",
-      1,
-      "0x1234567890123456789012345678901234567890",
-      mockConfluxscanResult
-    );
-
-    // Wait for the async task to complete
-    await new Promise((resolve) => setTimeout(resolve, 1));
+    try {
+      await verificationService.verifyFromConfluxscanViaWorker(
+        "test-endpoint",
+        1,
+        "0x1234567890123456789012345678901234567890",
+        mockConfluxscanResult
+      );
+    } finally {
+      await verificationService.close();
+    }
 
     // Verify the job error was set with internal_error
     expect(mockStorageService.setJobError.calledOnce).to.equal(true);

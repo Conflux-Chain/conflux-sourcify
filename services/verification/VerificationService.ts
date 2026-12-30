@@ -10,6 +10,7 @@ import { ConflictError, NotFoundError } from "../../common/errors";
 import { asyncLocalStorage } from "../../common/async-context";
 import { VerificationJobId } from "../../routes/types";
 import Piscina from "piscina";
+import fs from "node:fs";
 import path from "path";
 import { filename as verificationWorkerFilename } from "../workers/verificationWorker";
 import { v4 as uuidv4 } from "uuid";
@@ -47,6 +48,8 @@ export class VerificationService {
   private chains: ChainMap;
   private store: StoreService;
   private workerPool: Piscina;
+  private readonly workerTempDir: string;
+  private closing?: Promise<void>;
   private runningTasks: Set<Promise<void>> = new Set();
   public runningTaskIds: Set<string> = new Set();
 
@@ -62,7 +65,7 @@ export class VerificationService {
       {} as Record<string, ChainInstance>,
     );
 
-    this.workerPool = new Piscina({
+    const poolOptions = {
       filename: path.resolve(__dirname, "../workers/workerWrapper.js"),
       workerData: {
         fullpath: verificationWorkerFilename,
@@ -76,7 +79,19 @@ export class VerificationService {
       maxThreads: os.availableParallelism() * 1.5,
       idleTimeout: options.workerIdleTimeout || 30000,
       concurrentTasksPerWorker: options.concurrentVerificationsPerWorker || 5,
-    });
+    };
+    // Each compiler still creates its own private workspace below this pool root.
+    const root = fs.mkdtempSync(path.resolve(os.tmpdir(), "verification-"));
+    this.workerTempDir = root;
+    try {
+      this.workerPool = new Piscina({
+        ...poolOptions,
+        env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root },
+      });
+    } catch (error) {
+      fs.rmdirSync(root);
+      throw error;
+    }
     this.workerPool.on("message", compilerAlerts.handle);
   }
 
@@ -85,11 +100,18 @@ export class VerificationService {
     return true;
   }
 
-  public async close() {
-    // Immediately abort all workers. Tasks that still run will have their Promises rejected.
+  public close() {
+    return (this.closing ??= this.stopWorkers());
+  }
+
+  private async stopWorkers() {
+    // Wait for thread exit before removing workspaces left by interrupted tasks.
     await this.workerPool.destroy();
-    // Here, we wait for the rejected tasks which also waits for writing the failed status to the database.
-    await Promise.all(this.runningTasks);
+    try {
+      await Promise.all(this.runningTasks);
+    } finally {
+      await fs.promises.rm(this.workerTempDir, { recursive: true, force: true });
+    }
   }
 
   public async verifyFromJsonInputViaWorker(

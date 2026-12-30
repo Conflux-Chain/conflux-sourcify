@@ -1,5 +1,6 @@
 // Run after npm run build in a disposable, offline container with a trusted Fe release.
 const assert = require("node:assert/strict");
+const { once } = require("node:events");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
@@ -109,4 +110,36 @@ test("Fe workspace lifecycle", async (t) => {
       await checkCleanup();
     },
   );
+
+  await t.test("shutdown cleans up an interrupted Fe workspace", async () => {
+    const {
+      VerificationService,
+    } = require("../../services/verification/VerificationService");
+    const service = new VerificationService(
+      {
+        chains: {},
+        solcRepoPath: repo,
+        solJsonRepoPath: repo,
+        feRepoPath: repo,
+        vyperRepoPath: repo,
+      },
+      {},
+    );
+    const pool = service.workerPool;
+    const ready = once(pool, "message", { signal: AbortSignal.timeout(30000) });
+    const task = pool.run(
+      { version, sources },
+      { filename: require.resolve("./paused-fe-worker.cjs") },
+    );
+    try {
+      const [{ workspace }] = await Promise.race([ready, task]);
+      assert.ok(workspace.startsWith(parent + path.sep));
+      await fs.access(path.join(workspace, "src", "counter.fe"));
+    } finally {
+      const interrupted = assert.rejects(task, /Terminating worker thread/);
+      await Promise.all([service.close(), service.close()]);
+      await interrupted;
+    }
+    await checkCleanup();
+  });
 });
