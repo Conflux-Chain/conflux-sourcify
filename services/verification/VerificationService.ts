@@ -26,6 +26,7 @@ import { ConfluxscanResult } from "../utils/confluxscan-util";
 import { StoreService } from "../store/StoreService";
 import { ChainMap } from "../../server";
 import { ChainInstance } from "../../config/Loader";
+import { compilerAlerts } from "../compiler/alerts";
 import { readManifest } from "../compiler/manifest";
 import { keccak256 } from "ethers";
 import { matchBytesIgnoreCase, validABIEncoded } from "../utils/util";
@@ -76,6 +77,7 @@ export class VerificationService {
       idleTimeout: options.workerIdleTimeout || 30000,
       concurrentTasksPerWorker: options.concurrentVerificationsPerWorker || 5,
     });
+    this.workerPool.on("message", compilerAlerts.handle);
   }
 
   public async init() {

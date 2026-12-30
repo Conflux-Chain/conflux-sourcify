@@ -6,6 +6,7 @@ import {
   findSolcPlatform,
   findVyperPlatform,
 } from "@ethereum-sourcify/compilers";
+import { reportCompilerIssue } from "./alerts";
 import { validCompilerVersion } from "./inputs";
 
 type Repository = "fe" | "vyper" | "bin" | "js";
@@ -13,6 +14,15 @@ type Artifact = { repo: Repository; name: string; digest: string };
 
 // The deployment supplies this file separately from the four read-only repositories.
 export function readManifest() {
+  try {
+    return loadManifest();
+  } catch (error) {
+    reportCompilerIssue("manifest", "compiler-manifest");
+    throw error;
+  }
+}
+
+function loadManifest() {
   const file = process.env.COMPILER_MANIFEST || "./compiler-manifest.sha256";
   if (!fs.lstatSync(file).isFile())
     throw new Error("Invalid compiler manifest");
@@ -43,7 +53,11 @@ export function compilerArtifacts(
   const manifest = readManifest();
   function artifact(repo: Repository, name: string): Artifact {
     const digest = manifest.get(`${repo}/${name}`);
-    if (!digest) throw unsupported;
+    if (!digest) {
+      const release = version.length <= 96 ? version : "long-version";
+      reportCompilerIssue("unlisted", `${language} ${release} ${repo}`);
+      throw unsupported;
+    }
     return { repo, name, digest };
   }
   if (language === "Fe") {
@@ -66,7 +80,24 @@ export function compilerArtifacts(
     : [js];
 }
 
+class DigestMismatch extends Error {}
+
 export async function verifyArtifact(repoPath: string, artifact: Artifact) {
+  try {
+    await checkArtifact(repoPath, artifact);
+  } catch (error) {
+    const reason =
+      error instanceof DigestMismatch
+        ? "digest"
+        : (error as NodeJS.ErrnoException).code === "ENOENT"
+          ? "missing"
+          : "unsafe";
+    reportCompilerIssue(reason, `${artifact.repo}/${artifact.name}`);
+    throw error;
+  }
+}
+
+async function checkArtifact(repoPath: string, artifact: Artifact) {
   const file = path.resolve(repoPath, artifact.name);
   const stat = await fs.promises.lstat(file);
   if (!stat.isFile() || (await fs.promises.realpath(file)) !== file) {
@@ -85,6 +116,6 @@ export async function verifyArtifact(repoPath: string, artifact: Artifact) {
     await handle.close();
   }
   if (hash.digest("hex") !== artifact.digest)
-    throw new Error("Compiler digest mismatch");
+    throw new DigestMismatch("Compiler digest mismatch");
   if (artifact.repo !== "js") await fs.promises.access(file, fs.constants.X_OK);
 }
