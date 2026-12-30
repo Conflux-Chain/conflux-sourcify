@@ -10,13 +10,28 @@ export const mockConfluxscanApi = (
   if (!chain.confluxscanApi) {
     chai.assert.fail(`Confluxscan for chain ${chain.chainId} not configured`);
   }
-  return nock(chain.confluxscanApi.apiURL)
-    .get(
-      `/api?module=contract&action=getsourcecode&address=${contractAddress}&apikey=${apiKey ?? (process.env[chain.confluxscanApi.apiKeyEnvName || ""] || "")}`,
-    )
-    .reply(function () {
-      return [200, response];
-    });
+  const apikey =
+    apiKey ?? process.env[chain.confluxscanApi.apiKeyEnvName || ""] ?? "";
+  const api = nock(chain.confluxscanApi.apiURL);
+  if (chain.corespace) {
+    return api
+      .get("/contract/getsourcecode")
+      .query({ address: contractAddress, apikey })
+      .reply(200, {
+        code: response.status === "1" ? 0 : 1,
+        message: response.message,
+        data: response.result,
+      });
+  }
+  return api
+    .get("/api")
+    .query({
+      module: "contract",
+      action: "getsourcecode",
+      address: contractAddress,
+      apikey,
+    })
+    .reply(200, response);
 };
 
 export const UNVERIFIED_CONTRACT_RESPONSE = {
