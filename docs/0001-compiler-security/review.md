@@ -11,7 +11,7 @@
 | `02cd58b1` | [匹配调用](../../services/workers/Verification.ts#L593)传入语言、地址。构建恢复，独立 Worker 从 4/10 到 9/10 |
 | `ae78a5a5` | [源码获取](../../services/validation/SolidityMetadataContract.ts#L204)仅对配置网关使用可信选项，限制 CID 并保留哈希校验。模拟网关取回和缺失用例均通过，Worker 10/10 |
 | `f18cd579` | [输入校验](../../services/compiler/inputs.ts)拒绝不规范的 Fe 文件集合和错误版本。入口测试从 8 通过、5 失败到 13 全通过 |
-| `f0fbd5a1` | [初始化](../../services/verification/VerificationService.ts#L81)仅读部署清单。[入口](../../routes/api/middlewares.ts#L240)拒绝未支持版本，适配器按[清单](../../services/compiler/manifest.ts)逐次校验文件。5 项[策略测试](../../test/unit/compilerPolicy.spec.ts)通过 |
+| `f0fbd5a1` | [初始化](../../services/verification/VerificationService.ts#L83)仅读部署清单。[入口](../../routes/api/middlewares.ts#L240)拒绝未支持版本，适配器按[清单](../../services/compiler/manifest.ts)逐次校验文件。5 项[策略测试](../../test/unit/compilerPolicy.spec.ts)通过 |
 | `4607805c` | [Compose](../../docker-compose.yaml)固定路径并挂载四个只读仓库和清单。[预置步骤](../../README.md#preinstall-trusted-compilers) |
 | `b563d635` | [Fe 独立测试](../../test/security/fe-workspace.cjs)的 4 个子用例通过 |
 
@@ -25,6 +25,14 @@
 | `b563d635` | 164 / 26 | 原有 178 项全部注册，新增 12 项全通过。原有 7 个 Worker 用例恢复，1 个初始化用例改验仅读清单 |
 
 `npm run test:unit` 同样执行 190 项，失败名称完全相同。仅单元目录为 54 通过、1 失败。保留与基线相同的测试占位配置，否则 dry-run 会漏掉浏览器接口用例。全量 26 项失败为实时链 1、外部浏览器接口 11、数据库冲突断言 1、Vyper 13。**Vyper 失败阶段改变**，当前平台和清单不支持这些制品，入口全部返回 400，未达到预期 202。不能据此确认 Vyper 兼容性。
+
+## T06 · 分类告警与人工维护
+
+`ca5932c4` 在断网 Linux ARM64 副本上使用 Node 22.22.0、一次性 MySQL 和本地 Hardhat。沿用上轮清单，复核 29 份制品摘要一致。
+
+- **AC13 通过**　27 项定向测试全部通过，含 7 项[告警测试](../../test/unit/compilerAlerts.spec.ts)。真实 Piscina 线程与主线程共享去重结果。渠道使用替身，未发送真实通知，未验证外部送达。补装与回退见[维护手册](operations.md)。
+- **全量回归仍未通过**　`npm test` 共 197 项，171 通过、26 失败。21 个文件覆盖上轮全部 190 项及新增 7 项。失败名称与 `b563d635` 完全一致，13 项 Vyper 仍在入口返回 400。
+- 离线安装、构建、tsc 通过。ESLint 维持 4 个警告，局部 Prettier 检查通过。另跑 Fe 工作目录测试，4 个子用例通过。下列缺口仍保留。
 
 ## 安全证据
 

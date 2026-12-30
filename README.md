@@ -105,6 +105,16 @@ directory with the following files before creating the verification container.
    rollback. A missing or malformed manifest prevents startup. Missing or
    mismatched artifacts fail verification and require operator intervention.
 
+### Compiler alerts
+
+Compiler events go to the application log. To also send notifications, set
+`COMPILER_ALERT_CHANNELS` to a comma-separated list of enabled channel IDs
+(`dingrobot`, `tgrobot`). Leave it empty to disable direct notifications.
+Each process groups requests for unlisted releases into ten-minute summaries.
+Missing files and integrity failures trigger an immediate alert, with identical
+reports suppressed for ten minutes. See the [operator guide](docs/0001-compiler-security/operations.md)
+for triage, manual installation and rollback.
+
 ### 3. Build the Image
 
 ```bash

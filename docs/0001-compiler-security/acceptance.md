@@ -38,3 +38,11 @@
 | Conflux | Core Space、eSpace、跨链验证、创建交易，标注本地数据与真实运行边界 |
 
 SEC 或关键业务缺测不得判为通过。恢复前另核对可信仓库重建、凭据处置、镜像和权限、隔离遗留风险及回退制品。本轮不执行恢复。
+
+## 告警验收 · T06
+
+在无外网且无真实凭据的测试副本构建后，执行 `./node_modules/.bin/mocha --no-config --require ts-node/register --timeout 60000 --exit test/unit/compilerAlerts.spec.ts`。使用[模拟渠道和真实线程](../../test/unit/compilerAlerts.spec.ts)验证 AC13。
+
+- 非法版本无通知。合法未登记版本在窗口结束后才汇总，保留至多 20 个标识及超额请求数。
+- 缺失、摘要错误和文件类型或权限异常分别通知。同一故障跨 Worker 和主线程去重，窗口届满后允许再次通知。
+- 未配置渠道时不外发。通知发送失败时仍返回原检查错误。不得用生产渠道验证。
