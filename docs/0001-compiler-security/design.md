@@ -38,7 +38,7 @@
 
 冻结内部需求基线，按语言和完整版本去重。以集合差核对缺失项，按执行模式统计制品数。将稳定扩展候选、缺证据的版本和仅供回归的版本分开记录。发布摘要、来源及例外证据随审核记录保留。生产目录、实际使用记录及逐项差异仅在内部核对。
 
-- **Solidity**　按 [JS](https://binaries.soliditylang.org/bin/list.json) 和 [Native](https://binaries.soliditylang.org/linux-amd64/list.json) 索引的 `longVersion` 配对。检查 `releases` 和非预发布的 `builds`。仅有 JS 时直接用 JS。缺少匹配 JS 的 Native 暂缓。早期短 commit 仅兼容经官方索引核对且明确批准的完整键，仍须校验清单及摘要。
+- **Solidity**　按 [JS](https://binaries.soliditylang.org/bin/list.json) 和 [Native](https://binaries.soliditylang.org/linux-amd64/list.json) 索引的 `longVersion` 配对。检查 `releases` 和非预发布的 `builds`。仅有 JS 时直接用 JS。缺少匹配 JS 的 Native 暂缓。按 ADR-0011 排除缺少运行时代码的早期构建。
 - **[Fe](https://github.com/argotorg/fe/releases) 和 [Vyper](https://github.com/vyperlang/vyper/releases)**　按官方仓库、完整标签、平台和附件名匹配。预发布版本须单独列明需求。历史例外逐项记录附件 ID、大小、取样时间、证据及审核人。默认拒绝无发布摘要的自动添加。
 
 ### 变更、安装和启用

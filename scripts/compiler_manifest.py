@@ -10,14 +10,14 @@ MANIFEST = Path("compilers/linux-amd64/compiler-manifest.sha256")
 SOLC = "https://binaries.soliditylang.org"
 REPOS = {"fe": "argotorg/fe", "vyper": "vyperlang/vyper"}
 PLATFORMS = {"js": "bin", "bin": "linux-amd64"}
-SHORT = {"0.1.1+commit.6ff4cd6", "0.1.2+commit.d0d36e3"}
+NO_RUNTIME = {"0.1.1+commit.6ff4cd6", "0.1.2+commit.d0d36e3"}
 SEMVER = r"[0-9]+\.[0-9]+\.[0-9]+"
 HEX = r"[0-9a-f]{64}"
 
 
 def keys(language, version):
-    if language == "solidity" and (version in SHORT or re.fullmatch(
-            SEMVER + r"\+commit\.[0-9a-f]{8}", version)):
+    if language == "solidity" and re.fullmatch(
+            SEMVER + r"\+commit\.[0-9a-f]{8}", version):
         return [f"js/soljson-v{version}.js", f"bin/solc-linux-amd64-v{version}"]
     if language == "fe" and re.fullmatch(SEMVER + r"(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)?", version):
         return [f"fe/fe-{version}-fe_linux_amd64"]
@@ -89,11 +89,15 @@ def solc_index(folder, index):
         if item.get("prerelease"):
             continue
         version = item["longVersion"]
+        if version in NO_RUNTIME:
+            continue
         key = folder + "/" + item["path"]
         if key != keys("solidity", version)[int(folder == "bin")] or key in builds:
             raise ValueError(f"Unexpected Solidity build: {key}")
         builds[key] = re.sub("^0x", "", item["sha256"])
     for short, name in index["releases"].items():
+        if folder == "js" and name in {f"soljson-v{v}.js" for v in NO_RUNTIME}:
+            continue
         key = folder + "/" + name
         if key not in builds or identify(key)[1].split("+")[0] != short:
             raise ValueError(f"Inconsistent Solidity release: {name}")

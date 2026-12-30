@@ -43,23 +43,16 @@ describe("preinstalled compilers", () => {
     expect(fetchStub.called).to.equal(false);
   });
 
-  it("requires an exact manifest entry for each early soljson build", () => {
+  it("rejects builds without runtime bytecode even when listed", () => {
     for (const early of ["0.1.1+commit.6ff4cd6", "0.1.2+commit.d0d36e3"]) {
-      expect(validCompilerVersion("Solidity", early)).to.equal(true);
+      fs.writeFileSync(
+        process.env.COMPILER_MANIFEST!,
+        `${digest}  js/soljson-v${early}.js\n`,
+      );
+      expect(validCompilerVersion("Solidity", early)).to.equal(false);
       expect(() => compilerArtifacts("Solidity", early)).to.throw(
         "Unsupported compiler",
       );
-      const file = `soljson-v${early}.js`;
-      fs.writeFileSync(
-        process.env.COMPILER_MANIFEST!,
-        `${digest}  js/${file}\n`,
-      );
-      expect(compilerArtifacts("Solidity", early)).to.deep.equal([
-        { repo: "js", name: file, digest },
-      ]);
-    }
-    for (const other of ["0.1.1+commit.6ff4cd7", "0.1.3+commit.d0d36e3"]) {
-      expect(validCompilerVersion("Solidity", other)).to.equal(false);
     }
   });
 

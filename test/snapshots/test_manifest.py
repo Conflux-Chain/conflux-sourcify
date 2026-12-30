@@ -63,6 +63,15 @@ class ManifestTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.parse(data)
 
+    def test_missing_runtime_is_not_a_candidate(self):
+        for version in m.NO_RUNTIME:
+            name = f"soljson-v{version}.js"
+            index = dict(releases={version.split("+")[0]: name},
+                         builds=[dict(longVersion=version, path=name, sha256=A)])
+            self.assertEqual(m.solc_index("js", index), {})
+            with self.assertRaises(ValueError):
+                m.keys("solidity", version)
+
     def test_extra_stable_build_and_exact_pairing(self):
         alt = "0.8.26+commit.12345678"
         def build(v):

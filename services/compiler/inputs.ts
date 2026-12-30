@@ -9,12 +9,6 @@ export function validCompilerVersion(
   version: string,
 ): boolean {
   if (typeof version !== "string") return false;
-  // The official soljson index uses seven hex digits for these two builds.
-  if (
-    language === "Solidity" &&
-    (version === "0.1.1+commit.6ff4cd6" || version === "0.1.2+commit.d0d36e3")
-  )
-    return true;
   switch (language) {
     case "Solidity":
     case "Yul":
