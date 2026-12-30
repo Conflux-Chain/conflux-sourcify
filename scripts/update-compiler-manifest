@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Propose changes in the checkout only. No binary downloads or deployment."""
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+from compiler_manifest import MANIFEST, ROOT, catalog, identify, keys, parse, render
+
+
+def compare(entries, upstream, language):
+    for key, old in entries.items():
+        if identify(key)[0] != language:
+            continue
+        if key not in upstream:
+            raise ValueError(f"Release missing upstream: {key}")
+        if upstream[key] is None:
+            print("Review pinned exception:", key)
+        elif old != upstream[key]:
+            raise ValueError(f"Digest changed: {key}")
+
+
+def update(path, args):
+    if path.resolve() != path:
+        raise ValueError("Manifest path contains a symlink")
+    entries = parse(path.read_bytes()) if path.exists() else {}
+    if args.check:
+        for language in ("solidity", "fe", "vyper"):
+            upstream = catalog(language)
+            compare(entries, upstream, language)
+            for key in sorted(upstream.keys() - entries.keys()):
+                status = "candidate" if upstream[key] else "missing digest"
+                if key.startswith("bin/") and keys(*identify(key))[0] not in upstream:
+                    status = "missing JS"
+                print(status, key, upstream[key] or "")
+        return
+    language, version = args.add or args.revoke
+    selected = keys(language, version)
+    if args.revoke:
+        if not any(key in entries for key in selected):
+            raise ValueError("Version is not listed")
+        for key in selected:
+            entries.pop(key, None)
+    else:
+        upstream = catalog(language)
+        compare(entries, upstream, language)
+        for key in selected:
+            if key.startswith("bin/") and key not in upstream:
+                continue
+            if not upstream.get(key):
+                raise ValueError(f"No published digest for {key}")
+            entries[key] = upstream[key]
+    data = render(entries)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(data)
+    os.replace(tmp.name, path)
+    print(f"Review {MANIFEST} before committing ({len(entries)} entries)")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--check", action="store_true", help="report differences without editing")
+    for option in ("--add", "--revoke"):
+        action.add_argument(option, nargs=2, metavar=("LANGUAGE", "FULL_VERSION"))
+    try:
+        update(ROOT / MANIFEST, parser.parse_args())
+    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"{error}\n")
