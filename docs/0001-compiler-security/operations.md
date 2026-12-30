@@ -1,6 +1,46 @@
-# 编译器告警与快照运维
+# 编译器快照运维 · Linux AMD64
 
-当前使用[人工预装](#人工安装与回退)。[T07 快照命令](#t07)已确认设计，脚本尚未提供。
+**当前清单仅用于隔离验收。** 部署人员在项目根目录手工执行命令。安装不会切换服务。发布另需审批。
+
+## T07
+
+### 准备新快照
+
+1. 准备 Git、Python 3、curl 和 Docker Compose v2。在业务目录外选择专用存储目录。仅部署人员可写。首次使用时创建目录。
+2. 从独立审批记录取得完整的项目 Git 提交号。核对 `git rev-parse HEAD` 和 `git status --short`。提交不符或工作区有改动时停止。
+3. 将审批记录中的提交号写入存储目录的 `approved-commit`。不要用当前 HEAD 自动批准。以下变量由部署人员填写。
+
+```bash
+export COMPILER_STORE=/srv/verification-compilers
+mkdir -p -m 700 "$COMPILER_STORE"
+printf '%s\n' "${REVIEWED_SHA:?请填写已批准的完整提交号}" > "$COMPILER_STORE/approved-commit"
+```
+
+4. 选择一条命令。日常更新前，将 `COMPILER_SNAPSHOT` 设为在用快照的绝对路径。首次安装时清空该变量。脚本只读取已导出的环境变量。
+
+| 操作 | 命令 |
+|---|---|
+| 首次安装或普通更新 | `scripts/install-compiler-snapshot` |
+| 事故后重建，不读取旧制品 | `scripts/install-compiler-snapshot --fresh` |
+| 只检查选定的快照 | `scripts/install-compiler-snapshot --verify-only` |
+
+普通更新先核验旧快照，再复制摘要相同的文件。记录新路径、清单摘要和复制、下载、校验数量。任何错误均停止发布。保留当前和上一份合格快照，另预留一份暂存空间。禁止清理在用目录和取证材料。
+
+### 核验并切换
+
+1. 将 `NEW_SNAPSHOT` 设为安装输出的绝对路径。执行下列检查。确认五个挂载指向同一目录且均为只读。
+
+```bash
+export COMPILER_SNAPSHOT="${NEW_SNAPSHOT:?请填写新快照绝对路径}"
+scripts/install-compiler-snapshot --verify-only
+docker compose config --format json | python3 -c '
+import json, sys
+for mount in json.load(sys.stdin)["services"]["verification"]["volumes"]:
+    print(mount["source"], mount["target"], mount["read_only"])'
+```
+
+2. 用配套镜像在隔离环境验证受影响版本。发布获批后，运行 `docker compose up -d --no-deps --force-recreate verification`。
+3. 检查五个挂载、启动日志、`/health` 和验证结果。记录镜像摘要、Git 提交、快照路径及清单摘要。为后续 Compose 操作保留所选路径。
 
 ## 启用通知
 
@@ -18,54 +58,26 @@
 
 通知异步发送，无持久队列。各副本独立计数，重启会丢失窗口状态。启动失败时通知可能来不及送达。排查时检查启动日志、渠道初始化和投递失败日志。
 
-## 人工安装与回退
-
-1. 由部署人员在独立环境准备完整新快照。使用官方发布元数据或获批的构建证明，独立复核发布方、版本、目标平台和 SHA-256。不要采用请求指定的地址、历史缓存或仅凭下载文件算出的摘要。证据不足时保持拒绝。
-2. 按[文件映射](../../README.md#preinstall-trusted-compilers)在干净目录准备 `bin/`、`js/`、`vyper/`、`fe/`。只接受普通文件，路径各级不得有符号链接。原生文件须可执行。Solidity 和 Yul 各版本均需配套 solc-js。
-3. 独立维护 `compiler-manifest.sha256`。每行依次为 64 位小写十六进制摘要、两个空格和唯一键，如 `js/soljson-v<version>.js`。在暂存根目录离线执行 `sha256sum --check --strict /path/to/compiler-manifest.sha256`，核对文件列表与清单完全一致。
-4. 将四类制品分别放入新快照的 `solc-repo/bin`、`solc-repo/js`、`vyper-repo`、`fe-repo`。清单单独存放。先在隔离环境验证五个[只读挂载](../../docker-compose.yaml)、启动日志、`/health` 和受影响版本的无害验证用例。复核制品未变。
-5. 发布另需审批。获批后用配套镜像和完整快照重建容器，复核挂载及冒烟结果，禁止原地更新。失败时回退至上一个未撤销且经核验的完整快照与配套镜像，重复检查。恢复后需重新提交失败的验证任务。
-
-## T07
-
-**计划中的命令，待实现后使用。** 在 conflux-sourcify 根目录手工运行命令。清单工具只在添加或撤销时修改 Git 工作区。快照工具只准备或检查文件。发布获批后，由部署人员手动切换快照。
-
-### 准备新快照
-
-| 操作 | 部署人员执行 | 结果 |
-|---|---|---|
-| 首次安装或日常更新 | `scripts/install-compiler-snapshot` | 创建新快照。可从当前可信快照复制已核验的文件 |
-| 事故后重新安装 | `scripts/install-compiler-snapshot --fresh` | 在空目录创建新快照。全部从可信来源获取，不复用本地旧文件 |
-| 检查当前部署 | `scripts/install-compiler-snapshot --verify-only` | 按当前发布记录校验在用快照，不创建快照 |
-
-1. 对照审批记录核对 `git rev-parse HEAD`。确认 `git status --short` 没有输出。提交不符或工作区有改动时停止。
-2. 运行表中所需命令。只检查时，核对结果后结束。安装时脚本自动分配新目录。不要手工编号或复制文件。
-3. 检查结果。安装成功时应显示新快照路径、清单摘要、复制数、下载数和校验数。若空间不足、来源不可用或校验失败，停止发布。
-4. 用待发布镜像和新快照在隔离环境运行受影响版本的验证用例。确认四个制品目录和清单均为只读挂载。
-5. 发布获批后，将五个只读挂载都指向已验证的新快照，使用绝对路径。用配套镜像重建容器。检查挂载并运行冒烟测试。记录快照路径、清单摘要、Git 提交和镜像摘要。
-
-每个快照使用独立的普通文件。复制前校验旧文件，发布前核验新快照全部文件。常规保留当前和上一份合格快照。准备更新时预留第三份快照的空间。清理前确认没有容器使用该目录。禁止清理取证材料。
-
-### 收到未登记版本告警
+## 收到未登记版本告警
 
 1. 在开发分支运行 `scripts/update-compiler-manifest --check`，核对官方版本。
 2. 将 `VERSION` 设为要添加的完整版本。运行 `scripts/update-compiler-manifest --add fe "$VERSION"`。核对平台、完整版本、来源和 SHA-256。缺少发布摘要时停止自动添加，按 [ADR-0009](../decisions.md) 处理。已有条目的摘要变化时停止并上报。
-3. 提交清单 PR。审核合并后，按“准备新快照”执行日常更新。
+3. 提交清单 PR。审核合并后，按“准备新快照”执行日常更新，再核验并切换。
 4. 发布成功后，请调用方重新提交失败的验证任务。
 
-### 发现恶意制品或不可信来源
+## 发现恶意制品或不可信来源
 
 1. 立即停用受影响版本。若无法单独停用，暂停相关服务。若来源失信，同时停止从该来源下载。
 2. 保存原文件、清单、日志和发布记录。禁止覆盖现场或按现场文件重算可信摘要。
 3. 将 `VERSION` 设为待撤销的完整版本。在应急分支运行 `scripts/update-compiler-manifest --revoke fe "$VERSION"`。此操作只移除清单条目。撤销 Solidity 完整版本时同时移除对应的 Native 和 JS。
-4. 检查相同摘要和来源的其他条目。若来源失信，禁用该来源映射。移除无法核实的条目。禁止回退到受影响的快照。
+4. 检查相同摘要和来源的其他条目。若来源失信，在部署侧阻断该来源，并审查脚本中的固定来源映射。移除无法核实的条目。禁止回退到受影响的快照。
 5. 提交紧急 PR。审核合并后，在获批的新提交上运行 `scripts/install-compiler-snapshot --fresh`。若仍需从失信来源下载，停止安装。
-6. 按“准备新快照”第 3 至 5 步完成发布。确认服务已拒绝撤销版本，再恢复受影响的流量。
+6. 按下文核验并切换快照。确认服务已拒绝撤销版本，再恢复受影响的流量。
 
-### 回退
+## 回退
 
-核对上一份快照的发布资格和撤销记录。按其原获批清单重新核验全部文件。核验通过后，用配套镜像和该完整快照重建容器。没有合格快照时保持停用。
+核对上一份快照的发布资格和撤销记录。保留最新的 `approved-commit`。将 `COMPILER_SNAPSHOT` 设为上一份快照的绝对路径，运行 `scripts/install-compiler-snapshot --verify-only`。脚本核对原始 Git 清单，并确认所有条目仍被最新审批允许。保留相关 Git 历史。核验通过后，用配套镜像和该完整快照重建容器。没有合格快照时保持停用。
 
-### 清单位置
+## 清单位置
 
 Git 中唯一的授权清单为 `compilers/linux-amd64/compiler-manifest.sha256`。安装时脚本将获批原文复制到快照并逐字节比对。不要修改部署副本。拒绝重复键、摘要冲突、缺失或额外制品以及符号链接。

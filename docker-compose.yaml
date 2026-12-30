@@ -16,12 +16,32 @@ services:
       FE_REPO: /verification/fe-repo
       COMPILER_MANIFEST: /verification/compiler-manifest.sha256
     volumes:
-      - ./solc-repo/bin:/verification/solc-repo/bin:ro
-      - ./solc-repo/js:/verification/solc-repo/js:ro
-      - ./vyper-repo:/verification/vyper-repo:ro
-      - ./fe-repo:/verification/fe-repo:ro
       - type: bind
-        source: ./compiler-manifest.sha256
+        source: ${COMPILER_SNAPSHOT:?Set COMPILER_SNAPSHOT to the verified absolute path}/bin
+        target: /verification/solc-repo/bin
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${COMPILER_SNAPSHOT:?Set COMPILER_SNAPSHOT to the verified absolute path}/js
+        target: /verification/solc-repo/js
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${COMPILER_SNAPSHOT:?Set COMPILER_SNAPSHOT to the verified absolute path}/vyper
+        target: /verification/vyper-repo
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${COMPILER_SNAPSHOT:?Set COMPILER_SNAPSHOT to the verified absolute path}/fe
+        target: /verification/fe-repo
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${COMPILER_SNAPSHOT:?Set COMPILER_SNAPSHOT to the verified absolute path}/compiler-manifest.sha256
         target: /verification/compiler-manifest.sha256
         read_only: true
         bind:

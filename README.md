@@ -79,31 +79,27 @@ To enable DingTalk or Telegram alerts, or to access an Etherscan API that requir
 
 ### Preinstall trusted compilers
 
-Compose fixes the four repository paths and the manifest path inside the container.
-The environment variables above apply to direct Node runs. Prepare a fresh release
-directory with the following files before creating the verification container.
+Use the [manual snapshot runbook](docs/0001-compiler-security/operations.md)
+before invoking Compose. The host tools require Git, Python 3 and curl. Use a
+clean checkout of an independently approved project commit and a private store
+outside the checkout. The draft manifest is for isolated testing only.
 
-| Manifest key | Host location |
+Compose requires `COMPILER_SNAPSHOT` in the shell or Compose environment.
+Use the absolute path printed by `scripts/install-compiler-snapshot` after
+checking the release record. The script does not change the running service.
+Keep the selected path available for subsequent Compose commands.
+
+| Snapshot entry | Read-only location inside verification |
 | --- | --- |
-| `bin/solc-<platform>-v<version>` | `solc-repo/bin/` |
-| `js/soljson-v<version>.js` | `solc-repo/js/` |
-| `vyper/vyper.<version>.<platform>` | `vyper-repo/` |
-| `fe/fe-<version>-<platform>` | `fe-repo/` |
+| `bin/` | `/verification/solc-repo/bin` |
+| `js/` | `/verification/solc-repo/js` |
+| `vyper/` | `/verification/vyper-repo` |
+| `fe/` | `/verification/fe-repo` |
+| `compiler-manifest.sha256` | `/verification/compiler-manifest.sha256` |
 
-1. Review each version, platform, publisher and SHA-256 independently. Use official
-   release metadata or an approved build attestation. Never derive trust from the
-   runtime cache. Keep the reviewed list outside the compiler directories.
-2. Supply `compiler-manifest.sha256` at the project root. Each line contains a
-   lowercase SHA-256, two spaces and one manifest key. Include solc-js for every
-   Solidity or Yul version, including native builds, to cover recompilation.
-3. Stage regular files under `bin/`, `js/`, `vyper/` and `fe/` in a clean
-   directory. Run `sha256sum --check --strict /path/to/compiler-manifest.sha256`
-   there. Install only approved files into the host locations above. Make native
-   binaries executable. Reject symlinks. Create empty directories for unused modes.
-4. Keep all five mounts read-only. Never change a live repository in place.
-   Recreate the container against a complete, reviewed snapshot for updates or
-   rollback. A missing or malformed manifest prevents startup. Missing or
-   mismatched artifacts fail verification and require operator intervention.
+Direct Node runs use the five configuration paths above. Point them to the
+same verified snapshot. Never edit live files or populate missing files from
+requests. Recreate the verification container to change snapshots.
 
 ### Compiler alerts
 
