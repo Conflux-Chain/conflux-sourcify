@@ -1,3 +1,4 @@
+import { getVyperCompilerVersion } from "../../services/utils/confluxscan-util";
 import { expect } from "chai";
 import { rejects } from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -41,6 +42,24 @@ describe("preinstalled compilers", () => {
     else process.env.COMPILER_MANIFEST = previous;
     fs.rmSync(root, { recursive: true, force: true });
     expect(fetchStub.called).to.equal(false);
+  });
+
+  it("resolves only unique approved Vyper imports without network access", () => {
+    const manifest = process.env.COMPILER_MANIFEST!;
+    const beta = "0.1.0-beta.16+commit.5e4a94a";
+    const stable = "0.4.1+commit.8a93dd27";
+    for (const version of [beta, stable]) {
+      fs.appendFileSync(manifest, `${digest}  vyper/vyper.${version}.linux\n`);
+    }
+    expect(getVyperCompilerVersion("vyper:0.1.0b16")).to.equal(beta);
+    expect(getVyperCompilerVersion("vyper:0.4.1")).to.equal(stable);
+    expect(getVyperCompilerVersion("vyper:0.4.2")).to.be.undefined;
+    fs.appendFileSync(
+      manifest,
+      `${digest}  vyper/vyper.0.4.1+commit.abcdef12.linux\n`,
+    );
+    expect(getVyperCompilerVersion("vyper:0.4.1")).to.be.undefined;
+    expect(getVyperCompilerVersion("vyper:" + stable)).to.equal(stable);
   });
 
   it("rejects builds without runtime bytecode even when listed", () => {
