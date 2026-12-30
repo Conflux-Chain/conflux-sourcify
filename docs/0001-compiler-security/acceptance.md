@@ -28,6 +28,8 @@
 | SEC-10 | 成功、异常、超时及取消后仅清理所属任务 |
 | SEC-11 | 以实际验证身份确认四类仓库只读，不能新增、替换或删除测试标记 |
 
+SEC-10 的[关闭用例](../../test/security/fe-workspace.cjs#L114)在真实 Worker 内写完 Fe 项目文件后暂停，重复调用服务关闭。要求任务被拒绝，私有目录消失，外部标记不变。该用例不覆盖整个进程被强杀。
+
 ## 业务验收 · T05
 
 | 范围 | 必须核对 |
@@ -38,6 +40,8 @@
 | Conflux | Core Space、eSpace、跨链验证、创建交易，标注本地数据与真实运行边界 |
 
 SEC 或关键业务缺测不得判为通过。恢复前另核对可信仓库重建、凭据处置、镜像和权限、隔离遗留风险及回退制品。本轮不执行恢复。
+
+Linux AMD64 补测使用 Vyper `0.4.3+commit.bff19ea2`。校验[官方附件](https://github.com/vyperlang/vyper/releases/tag/v0.4.3)并按[维护手册](operations.md)预置。构建后在断网副本绑定一次性 MySQL，执行 `./node_modules/.bin/mocha --no-config --timeout 90000 --exit test/security/vyper-verification.cjs`。该测试会重置数据库。检查本地部署、验证任务、精确匹配和回读。独立统计，保留原有历史用例。
 
 ## 告警验收 · T06
 

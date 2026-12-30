@@ -1,17 +1,43 @@
-# S04 · 审核 B 材料
+# S04 · 审核 B 与补充验收
 
-**保持 Draft，禁止合并或部署。** 接口适配消除了审核 A 新增的 63 个失败。Vyper、强制取消与目标镜像仍有验收缺口。ADR-0006 已决定暂缓离线补丁。历史事件归因不在此次复测范围内。
+**审核 B 已批准，审核版本为 `e16e00fa`。** 已进入补充验收。历史 Vyper 和生产支持范围等关键项仍缺证，保持 Draft。合并、部署和生产恢复均需另行授权。
 
 [计划](plan.md) · [验收矩阵](acceptance.md) · [决策](../decisions.md) · [升级前对照](regression.tsv)
 
-## 变更与回归
+## 补充验收
+
+基于 `b091030d` 的工作目录修复与 `db50a69f` 的 Vyper 用例。镜像构建输入和测试副本对照 `db50a69f` 的 247 个跟踪文件，内容一致。所有运行测试使用隔离回环网络，无生产配置或通知渠道。
+
+| 条件 | 结果 |
+|---|---|
+| SEC-10 | [Fe 用例](../../test/security/fe-workspace.cjs#L114)在写入完成后暂停。修改前关闭服务遗留一个工作目录，修改后两次并发关闭只保留外部标记。5 个 Fe 子用例和 14 项定向测试均通过。未覆盖进程被强杀 |
+| AC01、02、07 | ARM64 离线安装、构建、依赖树、tsc 通过。ESLint 4 个原有警告。新测试格式通过。首次全量运行在关闭期间因 `bufferutil.c:155` 断言中断，退出码 134。新数据库重跑 `npm test`，171 通过、26 失败，失败名与审核 B 完全一致。中断原因未定 |
+| AC04、06 | AMD64 模拟环境中，Fe 单文件和多文件、原生 solc、Yul 共 6 项通过。改用仅登记 JS 的清单，另 3 项通过。观测到 solc 0.8.4 和 0.8.26 使用原生进程或加载对应 soljson。slim 测试环境单独提供 Hardhat 清理所需的子进程列表 |
+| AC05 部分通过 | [Vyper 0.4.3](../../test/security/vyper-verification.cjs) 独立测试通过。Linux 附件 `vyper.0.4.3+commit.bff19ea2.linux` 与[官方 SHA-256](https://github.com/vyperlang/vyper/releases/tag/v0.4.3) `c986ec370f18d20ee8f8607b25c504c2795d73211662a05c3a1114a6320db0db` 一致。带观测钩子的 slim 复测有一次停在版本检查，无钩子时在 slim 和完整基础镜像均通过。超时原因未定 |
+
+### AC10 · 镜像通过本地冒烟
+
+用原 [Dockerfile](../../Dockerfile) 构建 Linux AMD64 镜像。Docker Hub 标签查询连接重置，按已记录摘要拉取后以 BuildKit 命名上下文指定本地 Node 22.22.0 trixie 镜像。基础镜像 ID 为 `sha256:8b3f4c67ef5f3cdbfdffef84f3def3db8016068b7f0a592eae47ccbdc1821d37`。服务镜像 ID 为 `sha256:f0d308caefed7bc3be3d299b6e47f256c04d1b3081dd9362795f9b3394fb777c`，未推送。镜像内 VerificationService.js 与本地构建摘要一致。
+
+以 1536 MiB 限制启动服务，四个仓库和清单均只读。使用一次性 MySQL 8.0.46 和 Hardhat 31337。`/health`、`/chains` 返回 200。提交下列 5 次验证均返回 202，任务查询和合约回读均为 200。MySQL 有 5 条已验证记录。Worker 池目录无残留文件，关闭退出码为 0，6 个制品复核一致。
+
+| 本地部署 | 创建代码匹配 | 运行时代码匹配 |
+|---|---|---|
+| Fe 26.0.0-alpha.12 单文件、多文件 | match | match |
+| Solidity 0.8.26 多段 auxdata | exact_match | exact_match |
+| Yul 0.8.26 | match | match |
+| Vyper 0.4.3 | exact_match | match |
+
+**仍待确认**　[九个历史 Vyper 版本](impact.md#后续范围与审核决定)缺少独立可信摘要，原有 13 项仍在入口返回 400。其余 13 项失败为外部浏览器 11、实时链 1、数据库冲突断言 1。生产版本覆盖、真实 Conflux 业务、同身份进程隔离、ADR-0006 的出站风险及偶发中断仍需复核。测试镜像与测试清单仅用于本地验收。
+
+## 审核 B 时的变更与回归
 
 | 提交 | 结果 |
 |---|---|
 | `02cd58b1` | [匹配调用](../../services/workers/Verification.ts#L593)传入语言、地址。构建恢复，独立 Worker 从 4/10 到 9/10 |
 | `ae78a5a5` | [源码获取](../../services/validation/SolidityMetadataContract.ts#L204)仅对配置网关使用可信选项，限制 CID 并保留哈希校验。模拟网关取回和缺失用例均通过，Worker 10/10 |
 | `f18cd579` | [输入校验](../../services/compiler/inputs.ts)拒绝不规范的 Fe 文件集合和错误版本。入口测试从 8 通过、5 失败到 13 全通过 |
-| `f0fbd5a1` | [初始化](../../services/verification/VerificationService.ts#L83)仅读部署清单。[入口](../../routes/api/middlewares.ts#L240)拒绝未支持版本，适配器按[清单](../../services/compiler/manifest.ts)逐次校验文件。5 项[策略测试](../../test/unit/compilerPolicy.spec.ts)通过 |
+| `f0fbd5a1` | [初始化](../../services/verification/VerificationService.ts#L98)仅读部署清单。[入口](../../routes/api/middlewares.ts#L240)拒绝未支持版本，适配器按[清单](../../services/compiler/manifest.ts)逐次校验文件。5 项[策略测试](../../test/unit/compilerPolicy.spec.ts)通过 |
 | `4607805c` | [Compose](../../docker-compose.yaml)固定路径并挂载四个只读仓库和清单。[预置步骤](../../README.md#preinstall-trusted-compilers) |
 | `b563d635` | [Fe 独立测试](../../test/security/fe-workspace.cjs)的 4 个子用例通过 |
 
@@ -26,7 +52,7 @@
 
 `npm run test:unit` 同样执行 190 项，失败名称完全相同。仅单元目录为 54 通过、1 失败。保留与基线相同的测试占位配置，否则 dry-run 会漏掉浏览器接口用例。全量 26 项失败为实时链 1、外部浏览器接口 11、数据库冲突断言 1、Vyper 13。**Vyper 失败阶段改变**，当前平台和清单不支持这些制品，入口全部返回 400，未达到预期 202。不能据此确认 Vyper 兼容性。
 
-## T06 · 分类告警与人工维护
+## 审核 B 时的 T06 分类告警与人工维护
 
 `ca5932c4` 在断网 Linux ARM64 副本上使用 Node 22.22.0、一次性 MySQL 和本地 Hardhat。沿用上轮清单，复核 29 份制品摘要一致。
 
@@ -34,7 +60,7 @@
 - **全量回归仍未通过**　`npm test` 共 197 项，171 通过、26 失败。21 个文件覆盖上轮全部 190 项及新增 7 项。失败名称与 `b563d635` 完全一致，13 项 Vyper 仍在入口返回 400。
 - 离线安装、构建、tsc 通过。ESLint 维持 4 个警告，局部 Prettier 检查通过。另跑 Fe 工作目录测试，4 个子用例通过。下列缺口仍保留。
 
-## 安全证据
+## 审核 B 时的安全证据
 
 | 条件 | 结果与限制 |
 |---|---|
@@ -45,7 +71,7 @@
 | SEC-07、11 | 29 个测试制品复核一致。解析 Compose 配置后，在同版 Node 测试容器以 UID 0 验证四个目录的新增、覆盖、改名、删除均返回 EROFS，清单拒绝写打开。部署时不得原地更新宿主快照 |
 | SEC-10 | Fe 成功、语法错误、上游 1 ms 超时后仅保留外部标记。强制取消未验收 |
 
-## 业务验收与恢复前提
+## 审核 B 时的业务验收与恢复前提
 
 - **AC01、02、07**　构建、tsc 和依赖树通过。ESLint 维持 4 个警告，Prettier 仍报告基线相同的 69 个文件，整体 lint 未通过。按名称无新增失败。
 - **AC04、06**　真实 Fe 单文件、多文件及现有 Yul、Solidity 库合约用例通过。另在 Linux AMD64 模拟环境用 Node 22.22.0 slim 验证 solc 0.8.26 原生进程与强制 JS 编译 Storage.sol，创建和运行字节码分别为 351、323 字节，逐字节一致。AMD64 对照仅覆盖编译。
