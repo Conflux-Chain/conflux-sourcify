@@ -8,8 +8,9 @@
   "scripts": {
     "build": "npx tsc -b .",
     "start": "node ./server.js",
-    "test": "npx c8 --reporter=none mocha --exit --recursive test/unit/**/*.ts test/integration/**/*.ts",
-    "test:unit": "mocha --exit --recursive test/unit/**/*.ts",
+    "test": "npx c8 --reporter=none mocha --exit",
+    "test:unit": "mocha --no-config --require ts-node/register --exit --recursive --timeout 120000 --extension .spec.ts test/unit",
+    "test:live": "mocha --no-config --require ts-node/register --exit --timeout 120000 test/live/contract-creation.live.ts",
     "fix": "run-s fix:*",
     "fix:prettier": "prettier \"./**/*.ts\" --write",
     "fix:lint": "eslint . --ext .ts --fix",
