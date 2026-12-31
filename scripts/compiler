@@ -1,0 +1,582 @@
+#!/usr/bin/env python3
+"""Manage compiler manifests and select verified snapshots without restarting services."""
+import argparse
+import fcntl
+import time
+import uuid
+from contextlib import contextmanager
+import hashlib
+import os
+import json
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from urllib.parse import quote, unquote
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = Path("compilers/linux-amd64/compiler-manifest.sha256")
+SOLC = "https://binaries.soliditylang.org"
+REPOS = {"fe": "argotorg/fe", "vyper": "vyperlang/vyper"}
+PLATFORMS = {"js": "bin", "bin": "linux-amd64"}
+NO_RUNTIME = {"0.1.1+commit.6ff4cd6", "0.1.2+commit.d0d36e3"}
+SEMVER = r"[0-9]+\.[0-9]+\.[0-9]+"
+HEX = r"[0-9a-f]{64}"
+
+
+def keys(language, version):
+    if language == "solidity" and re.fullmatch(
+            SEMVER + r"\+commit\.[0-9a-f]{8}", version):
+        return [f"js/soljson-v{version}.js", f"bin/solc-linux-amd64-v{version}"]
+    if language == "fe" and re.fullmatch(SEMVER + r"(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)?", version):
+        return [f"fe/fe-{version}-fe_linux_amd64"]
+    if language == "vyper" and re.fullmatch(
+            SEMVER + r"[a-z0-9.-]*(?:\+commit\.[0-9a-f]{7,8})?", version):
+        return [f"vyper/vyper.{version}.linux"]
+    raise ValueError(f"Invalid compiler version: {language} {version}")
+
+
+def identify(key):
+    for folder, language, prefix, suffix in (
+        ("bin", "solidity", "solc-linux-amd64-v", ""),
+        ("js", "solidity", "soljson-v", ".js"),
+        ("fe", "fe", "fe-", "-fe_linux_amd64"),
+        ("vyper", "vyper", "vyper.", ".linux"),
+    ):
+        if key.startswith(folder + "/" + prefix) and key.endswith(suffix):
+            version = key[len(folder + prefix) + 1:len(key) - len(suffix)]
+            if key in keys(language, version):
+                return language, version
+    raise ValueError(f"Invalid artifact: {key}")
+
+
+def source(key):
+    language, version = identify(key)
+    folder, name = key.split("/")
+    if language == "solidity":
+        return f"{SOLC}/{PLATFORMS[folder]}/{quote(name)}"
+    tag = version.split("+")[0]
+    asset = "fe_linux_amd64" if language == "fe" else name
+    return f"https://github.com/{REPOS[language]}/releases/download/v{tag}/{quote(asset)}"
+
+
+def parse(data):
+    entries = {}
+    for line in data.decode("ascii").split("\n"):
+        if not line:
+            continue
+        digest, _, key = line.partition("  ")
+        if not re.fullmatch(HEX, digest) or key in entries:
+            raise ValueError(f"Invalid or duplicate manifest entry: {key}")
+        identify(key)
+        entries[key] = digest
+    if not entries:
+        raise ValueError("Empty compiler manifest")
+    for key in entries:
+        if key.startswith("bin/") and keys(*identify(key))[0] not in entries:
+            raise ValueError(f"Missing matching JS for {key}")
+    return entries
+
+
+def render(entries):
+    data = "".join(f"{entries[k]}  {k}\n" for k in sorted(entries)).encode("ascii")
+    parse(data)
+    return data
+
+
+def curl(url, *args):
+    return subprocess.check_output([
+        "curl", "-q", "--fail", "--silent", "--show-error", "--location",
+        "--proto", "=https", "--max-redirs", "5", "--max-time", "180",
+        "--retry", "2", *args, url,
+    ])
+
+
+def solc_index(folder, index):
+    builds = {}
+    for item in index["builds"]:
+        if item.get("prerelease"):
+            continue
+        version = item["longVersion"]
+        if version in NO_RUNTIME:
+            continue
+        key = folder + "/" + item["path"]
+        if key != keys("solidity", version)[int(folder == "bin")] or key in builds:
+            raise ValueError(f"Unexpected Solidity build: {key}")
+        builds[key] = re.sub("^0x", "", item["sha256"])
+    for short, name in index["releases"].items():
+        if folder == "js" and name in {f"soljson-v{v}.js" for v in NO_RUNTIME}:
+            continue
+        key = folder + "/" + name
+        if key not in builds or identify(key)[1].split("+")[0] != short:
+            raise ValueError(f"Inconsistent Solidity release: {name}")
+    return builds
+
+
+def github_index(language, releases):
+    for release in releases:
+        tag = release["tag_name"]
+        if release["draft"] or not tag.startswith("v"):
+            continue
+        for asset in release["assets"]:
+            name = asset["name"]
+            if language == "fe" and name == "fe_linux_amd64":
+                version = tag[1:]
+            elif language == "vyper" and name.startswith("vyper.") and name.endswith(".linux"):
+                version = name[6:-6]
+            else:
+                continue
+            key = keys(language, version)[0]
+            if unquote(asset["browser_download_url"]) != unquote(source(key)) or (
+                    tag != "v" + version.split("+")[0]):
+                raise ValueError(f"Unexpected release: {tag} {name}")
+            digest = asset.get("digest")
+            if digest and not re.fullmatch("sha256:" + HEX, digest):
+                raise ValueError(f"Unknown digest: {key}")
+            yield key, digest[7:] if digest else None
+
+
+def catalog(language):
+    if language == "solidity":
+        items = {}
+        for folder, platform in PLATFORMS.items():
+            index = json.loads(curl(f"{SOLC}/{platform}/list.json"))
+            items.update(solc_index(folder, index))
+    else:
+        items = {}
+        for page in range(1, 101):
+            url = f"https://api.github.com/repos/{REPOS[language]}/releases?per_page=100&page={page}"
+            releases = json.loads(curl(url))
+            for key, digest in github_index(language, releases):
+                if key in items:
+                    raise ValueError(f"Duplicate release: {key}")
+                items[key] = digest
+            if len(releases) < 100:
+                break
+        else:
+            raise ValueError("Too many release pages")
+    if not items or any(d is not None and not re.fullmatch(HEX, d) for d in items.values()):
+        raise ValueError(f"Invalid release index: {language}")
+    return items
+
+
+def compare(entries, upstream, language):
+    for key, old in entries.items():
+        if identify(key)[0] != language:
+            continue
+        if key not in upstream:
+            raise ValueError(f"Release missing upstream: {key}")
+        if upstream[key] is None:
+            print("Review pinned exception:", key)
+        elif old != upstream[key]:
+            raise ValueError(f"Digest changed: {key}")
+
+
+def update(path, args):
+    if path.resolve() != path:
+        raise ValueError("Manifest path contains a symlink")
+    entries = parse(path.read_bytes()) if path.exists() else {}
+    if args.check:
+        for language in ("solidity", "fe", "vyper"):
+            upstream = catalog(language)
+            compare(entries, upstream, language)
+            for key in sorted(upstream.keys() - entries.keys()):
+                status = "candidate" if upstream[key] else "missing digest"
+                if key.startswith("bin/") and keys(*identify(key))[0] not in upstream:
+                    status = "missing JS"
+                print(status, key, upstream[key] or "")
+        return
+    language, version = args.add or args.revoke
+    upstream = entries if args.revoke else catalog(language)
+    selected = keys(language, resolve_version(language, version, upstream))
+    if args.revoke:
+        if not any(key in entries for key in selected):
+            raise ValueError("Version is not listed")
+        for key in selected:
+            entries.pop(key, None)
+    else:
+        compare(entries, upstream, language)
+        for key in selected:
+            if key.startswith("bin/") and key not in upstream:
+                continue
+            if not upstream.get(key):
+                raise ValueError(f"No published digest for {key}")
+            entries[key] = upstream[key]
+    data = render(entries)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(data)
+    os.replace(tmp.name, path)
+    print(f"Review {MANIFEST} before committing ({len(entries)} entries)")
+
+
+FOLDERS = {"fe", "vyper", "bin", "js"}
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(ROOT), *args])
+
+
+def regular(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path.resolve() != path:
+        raise ValueError(f"Expected independent regular file: {path}")
+    return info
+
+
+def directory(path):
+    if not path.is_absolute() or path.resolve() != path or not path.is_dir():
+        raise ValueError(f"Expected absolute directory without links: {path}")
+
+
+def pinned_manifest(commit):
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise ValueError("Expected full approved Git commit")
+    return git("show", f"{commit}:{MANIFEST}")
+
+
+def check_file(path, digest, executable):
+    info = regular(path)
+    if info.st_mode & 0o222 or (executable and not os.access(path, os.X_OK)):
+        raise ValueError(f"Incorrect permissions: {path}")
+    sha = hashlib.sha256()
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            sha.update(chunk)
+    if sha.hexdigest() != digest:
+        raise ValueError(f"Digest mismatch: {path}")
+
+
+def verify(path, data):
+    directory(path)
+    entries = parse(data)
+    if set(os.listdir(path)) != FOLDERS | {MANIFEST.name}:
+        raise ValueError("Unexpected snapshot layout")
+    manifest = path / MANIFEST.name
+    if regular(manifest).st_mode & 0o222 or manifest.read_bytes() != data:
+        raise ValueError("Snapshot manifest differs from approved Git content")
+    for folder in FOLDERS:
+        repo = path / folder
+        directory(repo)
+        names = {k.split("/")[1] for k in entries if k.startswith(folder + "/")}
+        if names != set(os.listdir(repo)):
+            raise ValueError(f"Missing or extra files: {folder}")
+    for key, expected in entries.items():
+        check_file(path / key, expected, not key.startswith("js/"))
+    return entries
+
+
+def resolve_store(root, config):
+    default = root / "exec-compilers"
+    path = Path(config.get("COMPILER_STORE", default))
+    if (not path.is_absolute() or path.resolve() != path or root == path
+            or path in root.parents or (root in path.parents and path != default)):
+        raise ValueError("Use exec-compilers or a dedicated external absolute path")
+    if git("ls-files", "--", "exec-compilers", ".env", ".env.compiler-*"):
+        raise ValueError("Local configuration or storage is tracked by Git")
+    if path.exists():
+        directory(path)
+        if path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o022:
+            raise ValueError("Use a private compiler store owned by the deployer")
+    return path
+
+
+@contextmanager
+def lock(store):
+    fd = os.open(store, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+class Transient(Exception):
+    def __init__(self, message, delay=0):
+        super().__init__(message)
+        self.delay = delay
+
+
+@contextmanager
+def response_headers(directory):
+    path = directory / ".headers"
+    with path.open("x+b") as file:
+        try:
+            yield file
+        finally:
+            path.unlink()
+
+
+def download(key, target):
+    with response_headers(target.parent) as headers:
+        result = subprocess.run([
+            "curl", "-q", "--silent", "--fail", "--location", "--proto", "=https",
+            "--max-redirs", "5", "--max-time", "180", "--max-filesize", "268435456",
+            "--dump-header", headers.name, "--write-out", "%{http_code}",
+            "--output", str(target), source(key),
+        ], stdout=subprocess.PIPE)
+        code = int(result.stdout or 0)
+        if result.returncode == 0 and code == 200:
+            return
+        reason = f"HTTP {code}, curl {result.returncode}"
+        if result.returncode in (5, 6, 7, 18, 28, 52, 55, 56, 92) or (
+                result.returncode == 22 and (code == 429 or 500 <= code < 600)):
+            waits = re.findall(rb"(?im)^retry-after: *([0-9]+)\s*$", headers.read())
+            raise Transient(reason, min(30, int(waits[-1])) if waits else 0)
+        raise ValueError(reason)
+
+
+def discard_partial(path):
+    if path.exists() or path.is_symlink():
+        regular(path)
+        path.unlink()
+
+
+def download_verified(key, digest, target, reuse=None):
+    part = target.parent.parent / ".part"
+    for attempt in range(4):
+        discard_partial(part)
+        try:
+            part.touch(mode=0o600, exist_ok=False)
+            if reuse:
+                shutil.copyfile(reuse, part)
+            else:
+                download(key, part)
+            if not 0 < regular(part).st_size <= 268435456:
+                raise ValueError("Unexpected artifact size")
+            part.chmod(0o444 if key.startswith("js/") else 0o555)
+            check_file(part, digest, not key.startswith("js/"))
+            part.rename(target)
+            return
+        except Transient as error:
+            if attempt == 3:
+                raise ValueError(str(error)) from error
+            time.sleep(max(2 ** attempt, error.delay))
+        finally:
+            discard_partial(part)
+
+
+def staging(store, data):
+    return store / (".stage-" + hashlib.sha256(data).hexdigest())
+
+
+def stage(store, commit, data, previous=None, fresh=False):
+    entries = parse(data)
+    old = recorded(store, previous) if previous and not fresh else {}
+    if old == entries and (previous / MANIFEST.name).read_bytes() == data:
+        print(f"Already verified {len(entries)} entries")
+        return previous
+    path = staging(store, data)
+    if fresh and (path.exists() or path.is_symlink()):
+        path.rename(store / (".unused-" + uuid.uuid4().hex))
+    path.mkdir(mode=0o700, exist_ok=True)
+    directory(path)
+    for folder in FOLDERS:
+        repo = path / folder
+        repo.mkdir(mode=0o755, exist_ok=True)
+        directory(repo)
+    discard_partial(path / ".part")
+    discard_partial(path / ".headers")
+    copied = downloaded = 0
+    for done, (key, digest) in enumerate(entries.items()):
+        target = path / key
+        try:
+            if target.exists() or target.is_symlink():
+                check_file(target, digest, not key.startswith("js/"))
+            elif old.get(key) == digest:
+                download_verified(key, digest, target, previous / key)
+                copied += 1
+            else:
+                download_verified(key, digest, target)
+                downloaded += 1
+        except (ValueError, OSError) as error:
+            hint = " --fresh" if fresh else ""
+            raise ValueError(f"{key} ({done}/{len(entries)}): {error}. "
+                             f"Resolve the cause then run ./scripts/compiler update{hint}") from error
+    manifest = path / MANIFEST.name
+    if not manifest.exists():
+        part = path / ".part"
+        with part.open("xb") as file:
+            file.write(data)
+        part.chmod(0o444)
+        part.rename(manifest)
+    verify(path, data)
+    final = store / f"{commit}-{uuid.uuid4().hex}"
+    path.rename(final)
+    print(f"Copied {copied}, downloaded {downloaded}, verified {len(entries)}")
+    return final
+
+
+def recorded(store, path):
+    if path.parent != store:
+        raise ValueError("Snapshot outside compiler store")
+    return verify(path, pinned_manifest(path.name.split("-")[0]))
+
+
+CURRENT = "COMPILER_SNAPSHOT"
+PREVIOUS = "COMPILER_PREVIOUS_SNAPSHOT"
+MANAGED = ("COMPILER_STORE", CURRENT, PREVIOUS)
+
+
+def read_config():
+    for key in (*MANAGED, "COMPOSE_ENV_FILES", "COMPOSE_DISABLE_ENV_FILE"):
+        if key in os.environ:
+            raise ValueError(f"Unset {key} in the shell first")
+    path = ROOT / ".env"
+    raw, mode = None, 0o600
+    if path.exists() or path.is_symlink():
+        info = regular(path)
+        if info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise ValueError("Expected private deployer-owned .env")
+        raw, mode = path.read_bytes(), info.st_mode & 0o777
+    config = {}
+    for line in (raw or b"").decode().splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        for key in MANAGED:
+            if re.match(r"^\s*(?:export\s+)?" + key + r"\b", line):
+                if key in config or not re.fullmatch(key + r"=/[a-zA-Z0-9_./-]+", line):
+                    raise ValueError(f"Expected one literal {key}=/absolute/path in .env")
+                config[key] = line.split("=", 1)[1]
+    return raw, config, mode
+
+
+def clean(commit, data):
+    if git("rev-parse", "HEAD").decode().strip() != commit or git("status", "--porcelain"):
+        raise ValueError("Use a clean checkout of the approved commit")
+    regular(ROOT / MANIFEST)
+    if (ROOT / MANIFEST).read_bytes() != data:
+        raise ValueError("Working manifest differs from approved Git content")
+
+
+def select_snapshot(state, commit, data, target, previous):
+    raw, _, mode = state
+    lines = [line for line in (raw or b"").splitlines(keepends=True)
+             if not line.startswith((CURRENT.encode()+b"=", PREVIOUS.encode()+b"="))]
+    content = b"".join(lines)
+    if content and not content.endswith(b"\n"):
+        content += b"\n"
+    content += f"{CURRENT}={target}\n".encode()
+    if previous:
+        content += f"{PREVIOUS}={previous}\n".encode()
+    with tempfile.NamedTemporaryFile(dir=ROOT, prefix=".env.compiler-", delete=False) as tmp:
+        name = Path(tmp.name)
+    try:
+        name.write_bytes(content)
+        name.chmod(mode)
+        clean(commit, data)
+        if read_config() != state:
+            raise ValueError(".env changed during operation")
+        os.replace(name, ROOT / ".env")
+    finally:
+        if name.exists():
+            name.unlink()
+
+
+def allowed(store, target, data):
+    if not target:
+        raise ValueError("No eligible snapshot selected")
+    entries = recorded(store, target)
+    if not entries.items() <= parse(data).items():
+        raise ValueError("Snapshot includes a revoked or changed entry")
+    print(f"Verified {len(entries)} entries")
+
+
+def sync(args):
+    commit = git("rev-parse", "HEAD").decode().strip()
+    if getattr(args, "commit", None) not in (None, commit):
+        raise ValueError(f"Expected --commit to match the full HEAD SHA ({commit})")
+    data = pinned_manifest(commit)
+    state = read_config()
+    config = state[1]
+    store = resolve_store(ROOT, config)
+    if not re.fullmatch(r"/[a-zA-Z0-9_./-]+", str(store)):
+        raise ValueError("Use a simple absolute store path")
+    active = Path(config[CURRENT]) if CURRENT in config else None
+    previous = Path(config[PREVIOUS]) if PREVIOUS in config else None
+    print("Policy commit:", commit)
+    if args.command == "status":
+        path = staging(store, data)
+        entries = parse(data)
+        count = 0
+        if path.exists():
+            directory(path)
+            count = sum((path / key).is_file() for key in entries)
+        print("Store:", store)
+        print("Selected (not running state):", active)
+        print("Previous:", previous)
+        print(f"Staged (not verified): {count}/{len(entries)}")
+        return
+    clean(commit, data)
+    target = active
+    if args.command == "verify":
+        allowed(store, active, data)
+    else:
+        store.mkdir(mode=0o700, exist_ok=True)
+        with lock(ROOT), lock(store):
+            if read_config() != state:
+                raise ValueError(".env changed during operation")
+            if args.command == "rollback":
+                allowed(store, previous, data)
+                target = previous
+                select_snapshot(state, commit, data, target, active)
+            else:
+                target = stage(store, commit, data, active, args.fresh)
+                try:
+                    if target != active:
+                        select_snapshot(state, commit, data, target, None if args.fresh else active)
+                except BaseException:
+                    if read_config()[1].get(CURRENT) != str(target):
+                        target.rename(staging(store, data))
+                    raise
+    print("Snapshot commit:", target.name.split("-")[0])
+    print("Manifest SHA-256:", hashlib.sha256((target / MANIFEST.name).read_bytes()).hexdigest())
+    print("Selected:", target)
+
+
+def resolve_version(language, version, entries):
+    matches = sorted({v for lang, v in map(identify, entries)
+                      if lang == language and version in (v, v.split("+")[0])})
+    if len(matches) != 1:
+        raise ValueError(f"Expected one build for {language} {version}: {', '.join(matches) or 'none'}")
+    return matches[0]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name, help_text in (
+        ("check", "compare upstream releases"), ("add", "propose a published release"),
+        ("revoke", "remove a version offline"), ("install", "prepare and select a snapshot"),
+        ("update", "sync the approved manifest"), ("verify", "check selected files"),
+        ("status", "show local selection"), ("rollback", "select the previous snapshot"),
+    ):
+        cmd = sub.add_parser(name, help=help_text, allow_abbrev=False)
+        if name in ("add", "revoke"):
+            cmd.add_argument("language", choices=["fe", "vyper", "solidity"])
+            cmd.add_argument("version")
+        if name in ("install", "update", "verify"):
+            cmd.add_argument("--commit", help="require this full Git HEAD SHA")
+        if name in ("install", "update"):
+            cmd.add_argument("--fresh", action="store_true", help="ignore snapshots and progress")
+    args = parser.parse_args(argv)
+    if args.command in ("check", "add", "revoke"):
+        args.check = args.command == "check"
+        args.add = args.revoke = None
+        if not args.check:
+            setattr(args, args.command, (args.language, args.version))
+        return update(ROOT / MANIFEST, args)
+    sync(args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BlockingIOError:
+        sys.exit("Another compiler operation is running")
+    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Compiler operation failed: {error}")

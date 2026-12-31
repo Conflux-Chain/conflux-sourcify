@@ -13,19 +13,17 @@ describe("SourcifyDatabaseService", function () {
   const sandbox = sinon.createSandbox();
 
   before(async () => {
-    databaseService = new StoreService(
-      {
-        host: process.env.MYSQL_HOST || "127.0.0.1",
-        port: parseInt(process.env.MYSQL_PORT || "3306"),
-        username: process.env.MYSQL_USERNAME || "root",
-        password: process.env.MYSQL_PASSWORD || "root",
-        database: process.env.MYSQL_DATABASE || "verification",
-        dialect: "mysql",
-        syncSchema: true,
-        readonly: false,
-        logging: false,
-      },
-    );
+    databaseService = new StoreService({
+      host: process.env.MYSQL_HOST || "127.0.0.1",
+      port: parseInt(process.env.MYSQL_PORT || "3306"),
+      username: process.env.MYSQL_USERNAME || "root",
+      password: process.env.MYSQL_PASSWORD || "root",
+      database: process.env.MYSQL_DATABASE || "verification",
+      dialect: "mysql",
+      syncSchema: true,
+      readonly: false,
+      logging: false,
+    });
     await databaseService.init();
   });
 
@@ -37,27 +35,51 @@ describe("SourcifyDatabaseService", function () {
     sandbox.restore();
   });
 
+  async function storePartial() {
+    const partial = structuredClone(MockVerificationExport);
+    partial.status.creationMatch = "partial";
+    await databaseService.storeVerification(partial);
+  }
+
+  async function readMatch() {
+    const { address, chainId } = MockVerificationExport;
+    const matches = await databaseService.checkAllByChainAndAddress(
+      address,
+      chainId,
+    );
+    expect(matches).to.have.length(1);
+    return matches[0].creationMatch;
+  }
+
+  it("upgrades an existing partial verification in MySQL", async () => {
+    await storePartial();
+    expect(await readMatch()).to.equal("partial");
+    await databaseService.storeVerification(MockVerificationExport);
+    expect(await readMatch()).to.equal("perfect");
+  });
+
   it("should throw an error if no verified_contracts row can be inserted for a verification update", async () => {
-    const nonePerfectVerification = structuredClone(MockVerificationExport);
-    nonePerfectVerification.status.creationMatch = "partial";
-
-    await databaseService.init();
-    await databaseService.storeVerification(nonePerfectVerification);
-
-    // We cannot use to.eventually.be.rejectedWith because ConflictError doesn't extend Error directly
-    let thrownError: unknown;
-    try {
-      await databaseService.storeVerification(MockVerificationExport);
-      expect.fail("Expected storeVerification to throw");
-    } catch (error) {
-      thrownError = error;
-    }
-
-    expect(thrownError).to.be.instanceOf(ConflictError);
-    expect((thrownError as ConflictError).statusCode).to.equal(409);
-    expect((thrownError as ConflictError).message).to.equal(
+    await storePartial();
+    // A real partial-to-perfect upsert changes the row. Simulate only the
+    // zero affected rows result, keeping the transaction and DAO in use.
+    const query = sandbox
+      .stub(databaseService.database.pool, "query")
+      .callThrough();
+    const insert: sinon.SinonStub = query.withArgs(
+      sinon.match(/INSERT INTO verified_contracts/),
+    );
+    insert.resolves([0, 0]);
+    const error = await databaseService
+      .storeVerification(MockVerificationExport)
+      .catch((reason: unknown) => reason);
+    expect(error).to.be.instanceOf(ConflictError);
+    expect(error).to.have.property("statusCode", 409);
+    expect(error).to.have.property(
+      "message",
       "A verified contract already exist for your compilation and deployment",
     );
+    sinon.assert.calledOnce(insert);
+    expect(await readMatch()).to.equal("partial");
   });
 
   /*it("should store signatures correctly when storeVerification is called", async () => {

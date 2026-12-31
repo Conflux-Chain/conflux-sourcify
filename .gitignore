@@ -7,3 +7,12 @@ node_modules/
 **/*.js.map
 tsconfig.tsbuildinfo
 push.sh
+/compiler-manifest.sha256
+/solc-repo/
+/vyper-repo/
+/fe-repo/
+
+exec-compilers/
+.env.compiler-*
+.superpowers/
+/.env

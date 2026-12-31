@@ -12,7 +12,6 @@ import { StatusCodes } from "http-status-codes";
 import { fetchFromConfluxscan } from "../../../services/utils/confluxscan-util";
 import { getChainId } from "../errors";
 import { ChainMap } from "../../../server";
-import _ from "lodash";
 import logger from "../../../services/log/logger";
 
 interface VerifyFromJsonInputRequest extends Request {
@@ -70,7 +69,7 @@ export async function verifyFromJsonInputEndpoint(
       chain,
       req.params.address,
       req.body.stdJsonInput,
-      _.trimStart(req.body.compilerVersion, "v"),
+      req.body.compilerVersion,
       compilationTarget,
       req.body.creationTransactionHash,
       req.body.constructorArguments,

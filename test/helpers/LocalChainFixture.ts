@@ -12,10 +12,8 @@ import storageContractMetadata from "../testcontracts/Storage/metadata.json";
 import storageContractMetadataModified from "../testcontracts/Storage/metadataModified.json";
 import storageJsonInput from "../testcontracts/Storage/StorageJsonInput.json";
 import { loadConfig } from "../../config/Loader";
-import {
-  Metadata,
-  SolidityMetadataContract,
-} from "@ethereum-sourcify/lib-sourcify";
+import type { Metadata } from "@ethereum-sourcify/lib-sourcify";
+import { SolidityMetadataContract } from "../../services/validation/SolidityMetadataContract";
 import path from "path";
 import fs from "fs";
 import _ from 'lodash'

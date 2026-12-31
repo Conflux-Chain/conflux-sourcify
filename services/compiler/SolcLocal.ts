@@ -1,3 +1,4 @@
+import { compilerArtifacts, verifyArtifact } from "./manifest";
 import {
   SolidityOutput,
   ISolidityCompiler,
@@ -16,12 +17,20 @@ export class SolcLocal implements ISolidityCompiler {
     solcJsonInput: SolidityJsonInput,
     forceEmscripten: boolean = false,
   ): Promise<SolidityOutput> {
+    version = version.replace("-ci.", "-nightly.");
+    const artifacts = compilerArtifacts("Solidity", version, forceEmscripten);
+    for (const file of artifacts) {
+      await verifyArtifact(
+        file.repo === "bin" ? this.solcRepoPath : this.solJsonRepoPath,
+        file,
+      );
+    }
     return await useSolidityCompiler(
       this.solcRepoPath,
       this.solJsonRepoPath,
       version,
       solcJsonInput,
-      forceEmscripten,
+      artifacts[0].repo === "js",
     );
   }
 }

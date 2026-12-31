@@ -18,72 +18,27 @@ import axios, { HttpStatusCode } from "axios";
 import logger from "../log/logger";
 import { SolidityCompilation } from "../compilation/SolidityCompilation";
 import { VyperCompilation } from "../compilation/VyperCompilation";
+import { readManifest } from "../compiler/manifest";
+import { validCompilerVersion } from "../compiler/inputs";
 
-interface VyperVersion {
-  compiler_version: string;
-  tag: string;
-}
-
-interface VyperVersionCache {
-  versions: VyperVersion[];
-  lastFetch: number;
-}
-
-let vyperVersionCache: VyperVersionCache | null = null;
-const CACHE_DURATION_MS = 60 * 60 * 1000; // 1 hour default
-
-// Etherscan encodes early Vyper betas as e.g. "0.1.0b17" while the GitHub release
-// tag (and the Hardhat mirror) uses "0.1.0-beta.17". Normalize before lookup.
-const normalizeVyperVersion = (v: string): string =>
-  v.replace(/^(\d+\.\d+\.\d+)b(\d+)$/, '$1-beta.$2');
-
-export const getVyperCompilerVersion = async (
+// Explorer tags lack a commit. Never choose between two approved builds
+// of the same release, or treat a remote version list as authorization.
+export const getVyperCompilerVersion = (
   compilerString: string,
-  cacheDurationMs: number = CACHE_DURATION_MS,
-): Promise<string | undefined> => {
-  const now = Date.now();
-
-  // Check if cache needs refresh
-  if (
-    !vyperVersionCache ||
-    now - vyperVersionCache.lastFetch > cacheDurationMs
-  ) {
-    try {
-      const response = await fetch(
-        "https://vyper-releases-mirror.hardhat.org/list.json",
-      );
-      const versions: any = await response.json();
-      vyperVersionCache = {
-        versions: versions.map((version: any) => ({
-          compiler_version: version.assets[0]?.name
-            .replace("vyper.", "")
-            .replace(".darwin", "")
-            .replace(".linux", "")
-            .replace(".windows.exe", ""),
-          tag: version.tag_name.substring(1),
-        })),
-        lastFetch: now,
-      };
-    } catch (error) {
-      logger.warn("Failed to fetch Vyper versions", { error });
-      // If cache exists but is stale, use it rather than failing
-      if (vyperVersionCache) {
-        logger.warn("Using stale Vyper versions cache");
-      } else {
-        throw error;
-      }
+): string | undefined => {
+  if (!compilerString.startsWith("vyper:")) return undefined;
+  const tag = compilerString.slice("vyper:".length);
+  const normalized = tag.replace(/^(\d+\.\d+\.\d+)b(\d+)$/, "$1-beta.$2");
+  const matches = [];
+  for (const key of readManifest().keys()) {
+    const version = /^vyper\/vyper\.(.+)\.linux$/.exec(key)?.[1];
+    if (!version || !validCompilerVersion("Vyper", version)) continue;
+    const release = version.split("+")[0];
+    if (version === tag || release === tag || release === normalized) {
+      matches.push(version);
     }
   }
-
-  if (!vyperVersionCache) {
-    return undefined;
-  }
-
-  const versionNumber = compilerString.split(":")[1];
-  const normalizedVersion = normalizeVyperVersion(versionNumber);
-  return vyperVersionCache.versions.find(
-    (v) => v.tag === versionNumber || v.tag === normalizedVersion,
-  )?.compiler_version;
+  return matches.length === 1 ? matches[0] : undefined;
 };
 
 export type ConfluxscanResult = {
@@ -390,7 +345,7 @@ const processVyperResultFromConfluxscan = async (
 ): Promise<ProcessedConfluxscanResult> => {
   const sourceCodeProperty = contractResultJson.SourceCode;
 
-  const compilerVersion = await getVyperCompilerVersion(
+  const compilerVersion = getVyperCompilerVersion(
     contractResultJson.CompilerVersion,
   );
   if (!compilerVersion) {

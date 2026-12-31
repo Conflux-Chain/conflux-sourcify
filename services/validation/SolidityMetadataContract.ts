@@ -7,6 +7,8 @@ import {
   MetadataSourceMap,
 } from "@ethereum-sourcify/compilers-types";
 import {
+  FETCH_MISSING_DEADLINE_MS,
+  getFetchableSourceUrl,
   InvalidSources,
   ISolidityCompiler,
   IpfsGateway,
@@ -203,29 +205,33 @@ export class SolidityMetadataContract {
    */
   async fetchMissing(): Promise<void> {
     const IPFS_PREFIX = "dweb:/ipfs/";
+    const deadline = Date.now() + FETCH_MISSING_DEADLINE_MS;
 
     for (const fileName in this.missingSources) {
+      if (Date.now() > deadline) break;
       const file = this.missingSources[fileName];
       const hash = file.keccak256;
+      if (!hash) continue;
 
       let retrievedContent = null;
 
-      // Sometimes file paths are github urls, try to fetch from there
-      if (fileName.includes("github.com")) {
-        const githubUrl = fileName
-          .replace("github.com", "raw.githubusercontent.com")
-          .replace("/blob/", "/");
-        retrievedContent = await performFetch(githubUrl, hash, fileName);
+      const sourceUrl = getFetchableSourceUrl(fileName);
+      if (sourceUrl) {
+        retrievedContent = await performFetch(sourceUrl, hash, fileName);
       } else {
         for (const url of file.urls) {
+          if (Date.now() > deadline) break;
           if (url.startsWith(IPFS_PREFIX)) {
             const ipfsCID = url.slice(IPFS_PREFIX.length);
+            // Only the configured gateway is trusted. Metadata supplies a CID.
+            if (!/^[A-Za-z0-9]{1,128}$/.test(ipfsCID)) continue;
             const ipfsUrl = SolidityMetadataContract.ipfsGateway.url + ipfsCID;
             retrievedContent = await performFetch(
               ipfsUrl,
               hash,
               fileName,
               SolidityMetadataContract.ipfsGateway.headers,
+              { trusted: true },
             );
             if (retrievedContent) {
               break;

@@ -10,6 +10,7 @@ import { ConflictError, NotFoundError } from "../../common/errors";
 import { asyncLocalStorage } from "../../common/async-context";
 import { VerificationJobId } from "../../routes/types";
 import Piscina from "piscina";
+import fs from "node:fs";
 import path from "path";
 import { filename as verificationWorkerFilename } from "../workers/verificationWorker";
 import { v4 as uuidv4 } from "uuid";
@@ -26,11 +27,8 @@ import { ConfluxscanResult } from "../utils/confluxscan-util";
 import { StoreService } from "../store/StoreService";
 import { ChainMap } from "../../server";
 import { ChainInstance } from "../../config/Loader";
-import {
-  findSolcPlatform,
-  getSolcExecutable,
-  getSolcJs,
-} from "@ethereum-sourcify/compilers";
+import { compilerAlerts } from "../compiler/alerts";
+import { readManifest } from "../compiler/manifest";
 import { keccak256 } from "ethers";
 import { matchBytesIgnoreCase, validABIEncoded } from "../utils/util";
 import logger from "../log/logger";
@@ -42,25 +40,20 @@ export interface VerificationOptions {
   solJsonRepoPath: string;
   vyperRepoPath: string;
   feRepoPath: string;
-  initCompilers?: boolean;
   workerIdleTimeout?: number;
   concurrentVerificationsPerWorker?: number;
 }
 
 export class VerificationService {
-  private readonly initCompilers: boolean | undefined;
-  private solcRepoPath: string;
-  private solJsonRepoPath: string;
   private chains: ChainMap;
   private store: StoreService;
   private workerPool: Piscina;
+  private readonly workerTempDir: string;
+  private closing?: Promise<void>;
   private runningTasks: Set<Promise<void>> = new Set();
   public runningTaskIds: Set<string> = new Set();
 
   constructor(options: VerificationOptions, store: StoreService) {
-    this.initCompilers = options.initCompilers;
-    this.solcRepoPath = options.solcRepoPath;
-    this.solJsonRepoPath = options.solJsonRepoPath;
     this.chains = options.chains;
     this.store = store;
 
@@ -72,7 +65,7 @@ export class VerificationService {
       {} as Record<string, ChainInstance>,
     );
 
-    this.workerPool = new Piscina({
+    const poolOptions = {
       filename: path.resolve(__dirname, "../workers/workerWrapper.js"),
       workerData: {
         fullpath: verificationWorkerFilename,
@@ -86,68 +79,39 @@ export class VerificationService {
       maxThreads: os.availableParallelism() * 1.5,
       idleTimeout: options.workerIdleTimeout || 30000,
       concurrentTasksPerWorker: options.concurrentVerificationsPerWorker || 5,
-    });
+    };
+    // Each compiler still creates its own private workspace below this pool root.
+    const root = fs.mkdtempSync(path.resolve(os.tmpdir(), "verification-"));
+    this.workerTempDir = root;
+    try {
+      this.workerPool = new Piscina({
+        ...poolOptions,
+        env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root },
+      });
+    } catch (error) {
+      fs.rmdirSync(root);
+      throw error;
+    }
+    this.workerPool.on("message", compilerAlerts.handle);
   }
 
   public async init() {
-    const HOST_SOLC_REPO = "https://binaries.soliditylang.org/";
-
-    if (this.initCompilers) {
-      const platform = findSolcPlatform() || "bin"; // fallback to emscripten binaries "bin"
-      logger.info(`Initializing compilers for platform ${platform}`);
-
-      // solc binary and solc-js downloads are handled with different helpers
-      const downLoadFunc =
-        platform === "bin"
-          ? (version: string) => getSolcJs(this.solJsonRepoPath, version)
-          : // eslint-disable-next-line indent
-            (version: string) =>
-              getSolcExecutable(this.solcRepoPath, platform, version);
-
-      // get the list of compiler versions
-      let solcList: string[];
-      try {
-        solcList = await fetch(`${HOST_SOLC_REPO}${platform}/list.json`)
-          .then((response) => response.json())
-          .then((data) =>
-            (Object.values(data.releases) as string[])
-              .map((str) => str.split("-v")[1]) // e.g. soljson-v0.8.26+commit.8a97fa7a.js or solc-linux-amd64-v0.8.26+commit.8a97fa7a
-              .map(
-                (str) => (str.endsWith(".js") ? str.slice(0, -3) : str), // remove .js extension
-              ),
-          );
-      } catch (e) {
-        throw new Error(`Failed to fetch list of solc versions: ${e}`);
-      }
-
-      const chunkSize = 10; // Download in chunks to not overload the Solidity server all at once
-      for (let i = 0; i < solcList.length; i += chunkSize) {
-        const chunk = solcList.slice(i, i + chunkSize);
-        const promises = chunk.map((solcVer) => {
-          const now = Date.now();
-          return downLoadFunc(solcVer).then(() => {
-            logger.debug(
-              `Downloaded (or found existing) compiler ${solcVer} in ${Date.now() - now}ms`,
-            );
-          });
-        });
-
-        await Promise.all(promises);
-        logger.debug(
-          `Batch ${i / chunkSize + 1} - Downloaded ${promises.length} - Total ${i + chunkSize}/${solcList.length}`,
-        );
-      }
-
-      logger.info("Initialized compilers");
-    }
+    readManifest();
     return true;
   }
 
-  public async close() {
-    // Immediately abort all workers. Tasks that still run will have their Promises rejected.
+  public close() {
+    return (this.closing ??= this.stopWorkers());
+  }
+
+  private async stopWorkers() {
+    // Wait for thread exit before removing workspaces left by interrupted tasks.
     await this.workerPool.destroy();
-    // Here, we wait for the rejected tasks which also waits for writing the failed status to the database.
-    await Promise.all(this.runningTasks);
+    try {
+      await Promise.all(this.runningTasks);
+    } finally {
+      await fs.promises.rm(this.workerTempDir, { recursive: true, force: true });
+    }
   }
 
   public async verifyFromJsonInputViaWorker(

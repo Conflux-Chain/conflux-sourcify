@@ -1,0 +1,179 @@
+spec	full_title	20db8ed5	2bbdcbd2
+test/integration/api/jobs.spec.ts	GET /verify/:verificationId should return 404 when job is not found	pass	pass
+test/integration/api/jobs.spec.ts	GET /verify/:verificationId should return a job that has been verified	pass	fail
+test/integration/api/jobs.spec.ts	GET /verify/:verificationId should return a job that has errors	pass	pass
+test/integration/api/jobs.spec.ts	GET /verify/:verificationId should return a newly created job	pass	pass
+test/integration/api/lookup/all-chains.spec.ts	GET /contract/all-chains/:address should return a 404 and empty results when the contract is not found	pass	pass
+test/integration/api/lookup/all-chains.spec.ts	GET /contract/all-chains/:address should return the deployed and verified contract on the same address on all chains	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should allow for deselecting subproperties of a field	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should allow for selecting subproperties of a field	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should correctly detect proxy contracts	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should not return any additional information when the contract is not verified even though all fields are requested	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return a 400 when 'all' is used with another field	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return a 400 when invalid subproperties for fields are selected	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return a 400 when omit and fields parameters are provided at the same time	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return a 400 when the address has the wrong length	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return a 400 when the address is invalid	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return a 400 when the chain is not found	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return a 400 when unknown fields are requested	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return a 400 when unknown fields should be omitted	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return a 404 when the contract is not verified	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return abi information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return all fields but the omitted ones when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return all fields when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return compilation information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return creationBytecode information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return deployment information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return devdoc information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return metadata information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return minimal information for a contract for which no creation code is stored	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return minimal information for a contract for which no deployer is stored	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return minimal information for a verified contract by default	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return proxyResolution information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return runtimeBytecode information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return sourceIds information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return sources information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return stdJsonInput information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return stdJsonOutput information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return storageLayout information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should return userdoc information when requested	pass	fail
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should show an error if the proxy resolution fails	pass	pass
+test/integration/api/lookup/contract-details.spec.ts	GET contract/:chainId/:address should support a special field 'all' for returning all fields	pass	fail
+test/integration/api/lookup/contracts-by-chain.spec.ts	GET /contracts/:chainId should handle pagination when listing contracts	pass	fail
+test/integration/api/lookup/contracts-by-chain.spec.ts	GET /contracts/:chainId should list exact matches	pass	fail
+test/integration/api/lookup/contracts-by-chain.spec.ts	GET /contracts/:chainId should list verified contracts per chain	pass	fail
+test/integration/api/lookup/contracts-by-chain.spec.ts	GET /contracts/:chainId should return a 400 when the chain is not found	pass	pass
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should allow for using a custom api key	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should import a contract from Etherscan via multiple contract response	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should import a contract from Etherscan via single contract response	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should import a contract from Etherscan via standard json contract response	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should import a contract from Etherscan via vyper single contract response	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should import a contract from Etherscan via vyper standard json contract response	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should return a 400 when the address is invalid	pass	pass
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should return a 400 when the chain is not found	pass	pass
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should return a 404 if the contract is not verified on Etherscan	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should return a 409 if the contract is already verified	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should return a 429 if the Etherscan API rate limit is reached	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should return a 429 if the contract is being verified at the moment already	fail	fail
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should return a 502 if an invalid api key is provided	pass	pass
+test/integration/api/verification/etherscan.spec.ts	POST /verify/etherscan/:chainId/:address should surface unsupported compiler version when Etherscan returns solc 1.1	fail	fail
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address match upgrades should upgrade creation match from match to exact_match even if runtime match is already exact_match	pass	fail
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address match upgrades should upgrade creation match from null to exact_match when re-verified with correct creationTransactionHash	pass	fail
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address match upgrades should upgrade runtime match from match to exact_match even if creation match is already exact_match	pass	fail
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should fail matching with creation tx if the provided creationTransactionHash does not match the contract address	pass	fail
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should fetch the creation transaction hash if not provided	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return 400 when compiler version is missing	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return 400 when contract identifier is missing	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return 400 when standard JSON input is missing	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return a 400 if the standard json input contains an unsupported top-level field	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return a 400 if the standard json input misses the content field for any source	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return a 400 if the standard json input misses the language	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return a 400 if the standard json input misses the sources field	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return a 400 when the chain is not found	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return a 409 if the contract is already verified	pass	fail
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should return a 429 if the contract is being verified at the moment already	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should store a job error if the compiler returns an error	pass	pass
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should verify a Vyper contract	fail	fail
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should verify a Yul contract	pass	fail
+test/integration/api/verification/json.spec.ts	POST /verify/:chainId/:address should verify a contract with Solidity standard input JSON	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should fetch the creation transaction hash if not provided	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 400 when metadata is invalid - missing compiler	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 400 when metadata is invalid - missing language	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 400 when metadata is invalid - missing settings	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 400 when metadata is invalid - missing sources	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 400 when metadata is missing	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 400 when the address is invalid	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 400 when the chain is not found	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 400 when the sources are missing	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 409 if the contract is already verified	pass	fail
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should return a 429 if the contract is being verified at the moment already	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should store a job error if the metadata validation fails	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should store the correct/recompiled metadata even if wrong metadata input yields a match	pass	fail
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should verify a Solidity < 0.5.0 library contract with non-keccak library placeholders and call protection	pass	fail
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address should verify a contract via Solidity metadata	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address solc v0.6.12 and v0.7.0 extra files in compilation causing metadata match but bytecode mismatch should return extra_file_input_bug error when only metadata sources are provided	pass	pass
+test/integration/api/verification/metadata.spec.ts	POST /verify/metadata/:chainId/:address solc v0.6.12 and v0.7.0 extra files in compilation causing metadata match but bytecode mismatch should verify with all input files when extra-file-input-bug is detected	pass	fail
+test/integration/status-handlers.spec.ts	Verify server status endpoint should check server's chains	pass	pass
+test/integration/status-handlers.spec.ts	Verify server status endpoint should check server's health	pass	pass
+test/integration/storageServices/SourcifyDatabaseService.spec.ts	SourcifyDatabaseService should throw an error if no verified_contracts row can be inserted for a verification update	fail	fail
+test/integration/verification-cases/factories.spec.ts	Factory-deployed contracts should verify a factory-deployed contract with immutables	pass	fail
+test/integration/verification-cases/factories.spec.ts	Factory-deployed contracts should verify a factory-deployed contract with msg.sender immutable and no constructor arguments	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Libraries have been linked manually instead of using compiler settings. Placeholders are replaced with zero addresses	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Libraries have been linked using compiler settings. The placeholders are already replaced inside the compiled bytecode, and no link references provided	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Store Yul match in the database	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Store a partial match in the database when a parameter name was changed	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Store full match in database	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Store full match in the database for a contract with multiple auxdatas	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Store match deployed with constructor arguments in database	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Store match with immutables in sourcify database	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Store match without auxdata in database	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Store partial match in database	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases Store partial match in database for a contract with multiple auxdatas	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should partially match a contract compiled with Solidity 0.1.3	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should partially match a contract compiled with Solidity 0.1.6	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should partially match a contract compiled with Solidity 0.3.6	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should partially match a contract compiled with Solidity 0.4.0	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should partially match a contract compiled with Solidity 0.4.7	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should partially match a contract compiled with Solidity 0.4.9	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should partially match when deployed appendCBOR false is verified with metadata bytecodeHash none	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should partially match when deployed appendCBOR false is verified with standard metadata	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should partially match when deployed bytecodeHash none is verified with standard metadata	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should store a partial match for a Vyper 0.3.4 contract where the onchain cbor auxdata has a different version	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should store a partial match for a Vyper 0.3.8 contract where the onchain cbor auxdata has a different version	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should store a partial match for a Vyper 0.4.1 contract where the integrity hash differs	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should store auxdata for a Vyper contract compiled with 0.3.4	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should store auxdata for a Vyper contract compiled with 0.3.8	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should store auxdata for a Vyper contract compiled with 0.4.0	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should store auxdata for a Vyper contract compiled with 0.4.1	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should store transformations for a Vyper contract with constructor arguments and immutables	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should store transientStorageLayout for a contract that uses the transient keyword	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should verify a Vyper 0.1.0-beta.16 contract (no CBOR auxdata)	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should verify a Vyper 0.2.0 contract (no CBOR auxdata)	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should verify a Vyper 0.3.3 contract (no CBOR auxdata)	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should verify a Vyper contract with storage_layout_overrides	fail	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should verify a multi-file Fe ingot	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should verify a multi-source Solidity contract without duplicating signatures	pass	fail
+test/integration/verification-cases/verification-cases.spec.ts	Specific Verification Cases should verify a single-file Fe contract	pass	fail
+test/unit/VerificationService.spec.ts	VerificationService should handle workerPool.run errors and set job error as internal_error	pass	pass
+test/unit/VerificationService.spec.ts	VerificationService should initialize compilers	fail	fail
+test/unit/api/middlewares.spec.ts	validateCompilerVersion middleware Basic validation should strip 'v' prefix from version	pass	pass
+test/unit/api/middlewares.spec.ts	validateCompilerVersion middleware Basic validation should throw error when compilerVersion is empty string	pass	pass
+test/unit/api/middlewares.spec.ts	validateCompilerVersion middleware Basic validation should throw error when compilerVersion is missing	pass	pass
+test/unit/api/middlewares.spec.ts	validateCompilerVersion middleware Solidity version validation should accept all valid Solidity versions	pass	pass
+test/unit/api/middlewares.spec.ts	validateCompilerVersion middleware Solidity version validation should reject all invalid Solidity versions	pass	pass
+test/unit/api/middlewares.spec.ts	validateCompilerVersion middleware Vyper version validation should accept all Vyper versions (permissive validation)	pass	pass
+test/unit/utils/contract-creation-util.spec.ts	findContractCreationTxByBinarySearch should find contract creation transaction using binary search	pass	pass
+test/unit/utils/contract-creation-util.spec.ts	findContractCreationTxByBinarySearch should find contract creation transaction using binary search for a live chain	fail	fail
+test/unit/utils/contract-creation-util.spec.ts	findContractCreationTxByBinarySearch should handle case where block has no transactions	pass	pass
+test/unit/utils/contract-creation-util.spec.ts	findContractCreationTxByBinarySearch should handle case where contract does not exist in any block	pass	pass
+test/unit/utils/contract-creation-util.spec.ts	findContractCreationTxByBinarySearch should handle errors gracefully	pass	pass
+test/unit/utils/contract-creation-util.spec.ts	findContractCreationTxByBinarySearch should return null if contract creation transaction is not found	pass	pass
+test/unit/utils/parsing-util.spec.ts	getContractPathFromSources (lib) should return the correct contract path	pass	pass
+test/unit/utils/parsing-util.spec.ts	getContractPathFromSources (lib) should return undefined when the contract path is not found in the provided sources	pass	pass
+test/unit/utils/proxy-contract-util.spec.ts	proxy contract util should detect DiamondProxy	pass	pass
+test/unit/utils/proxy-contract-util.spec.ts	proxy contract util should detect EIP1167Proxy	pass	pass
+test/unit/utils/proxy-contract-util.spec.ts	proxy contract util should detect EIP1967Proxy	pass	pass
+test/unit/utils/proxy-contract-util.spec.ts	proxy contract util should detect EIP1967Proxy when the storage slot is only referenced in the creation code	pass	pass
+test/unit/utils/proxy-contract-util.spec.ts	proxy contract util should return false for factories that deploy proxies	pass	pass
+test/unit/utils/proxy-contract-util.spec.ts	proxy contract util should return false for non-proxy contracts	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should extract error signatures	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should extract event signatures	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should extract function signatures	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should generate correct signature hashes	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should handle complex function signatures with arrays and tuples	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should handle empty ABI	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should handle mixed ABI with functions and events (ignoring constructors)	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should ignore constructor signatures	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should ignore fallback and receive functions	pass	pass
+test/unit/utils/signature-util.spec.ts	signature-util extractSignaturesFromAbi should ignore fragments with custom type	pass	pass
+test/unit/utils/tables.spec.ts	tables stores non-empty Vyper immutable references in runtime code artifacts	pass	pass
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromJsonInput should fetch the creation transaction hash if not provided	fail	fail
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromJsonInput should return an errorResponse if the compiler returns an error	pass	pass
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromJsonInput should verify a Solidity contract	fail	fail
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromMetadata should fetch a missing file from IPFS	fail	fail
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromMetadata should fetch the creation transaction hash if not provided	fail	fail
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromMetadata should return an errorResponse if missing sources cannot be fetched	pass	pass
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromMetadata should return an errorResponse if the metadata validation fails	pass	pass
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromMetadata should verify a contract	fail	fail
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromMetadata solc v0.6.12 and v0.7.0 extra files in compilation causing metadata match but bytecode mismatch should fail if extra-file-input-bug is detected and not all sources are provided	fail	fail
+test/unit/verificationWorker.spec.ts	verificationWorker verifyFromMetadata solc v0.6.12 and v0.7.0 extra files in compilation causing metadata match but bytecode mismatch should verify with all input files if extra-file-input-bug is detected	fail	fail
