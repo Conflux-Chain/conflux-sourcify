@@ -385,9 +385,11 @@ def stage(store, commit, data, previous=None, fresh=False):
                              f"Resolve the cause then run ./scripts/compiler update{hint}") from error
     manifest = path / MANIFEST.name
     if not manifest.exists():
-        with manifest.open("xb") as file:
+        part = path / ".part"
+        with part.open("xb") as file:
             file.write(data)
-        manifest.chmod(0o444)
+        part.chmod(0o444)
+        part.rename(manifest)
     verify(path, data)
     final = store / f"{commit}-{uuid.uuid4().hex}"
     path.rename(final)
@@ -401,38 +403,127 @@ def recorded(store, path):
     return verify(path, pinned_manifest(path.name.split("-")[0]))
 
 
-def run(args):
-    store = Path(os.environ["COMPILER_STORE"])
-    directory(store)
-    if store == ROOT or ROOT in store.parents or store.stat().st_mode & 0o022:
-        raise ValueError("Use a private compiler store outside the Git checkout")
+CURRENT = "COMPILER_SNAPSHOT"
+PREVIOUS = "COMPILER_PREVIOUS_SNAPSHOT"
+MANAGED = ("COMPILER_STORE", CURRENT, PREVIOUS)
+
+
+def read_config():
+    for key in MANAGED:
+        if key in os.environ:
+            raise ValueError(f"Unset {key} in the shell first")
+    path = ROOT / ".env"
+    raw, mode = None, 0o600
+    if path.exists() or path.is_symlink():
+        info = regular(path)
+        if info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise ValueError("Expected private deployer-owned .env")
+        raw, mode = path.read_bytes(), info.st_mode & 0o777
+    config = {}
+    for line in (raw or b"").decode().splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        for key in MANAGED:
+            if re.match(r"^\s*(?:export\s+)?" + key + r"\b", line):
+                if key in config or not re.fullmatch(key + r"=/[a-zA-Z0-9_./-]+", line):
+                    raise ValueError(f"Expected one literal {key}=/absolute/path in .env")
+                config[key] = line.split("=", 1)[1]
+    return raw, config, mode
+
+
+def clean(commit, data):
+    if git("rev-parse", "HEAD").decode().strip() != commit or git("status", "--porcelain"):
+        raise ValueError("Use a clean checkout of the approved commit")
+    regular(ROOT / MANIFEST)
+    if (ROOT / MANIFEST).read_bytes() != data:
+        raise ValueError("Working manifest differs from approved Git content")
+
+
+def select_snapshot(state, commit, data, target, previous):
+    raw, _, mode = state
+    lines = [line for line in (raw or b"").splitlines(keepends=True)
+             if not line.startswith((CURRENT.encode()+b"=", PREVIOUS.encode()+b"="))]
+    content = b"".join(lines)
+    if content and not content.endswith(b"\n"):
+        content += b"\n"
+    content += f"{CURRENT}={target}\n".encode()
+    if previous:
+        content += f"{PREVIOUS}={previous}\n".encode()
+    with tempfile.NamedTemporaryFile(dir=ROOT, prefix=".env.compiler-", delete=False) as tmp:
+        name = Path(tmp.name)
+    try:
+        name.write_bytes(content)
+        name.chmod(mode)
+        clean(commit, data)
+        if read_config() != state:
+            raise ValueError(".env changed during operation")
+        os.replace(name, ROOT / ".env")
+    finally:
+        if name.exists():
+            name.unlink()
+
+
+def allowed(store, target, data):
+    if not target:
+        raise ValueError("No eligible snapshot selected")
+    entries = recorded(store, target)
+    if not entries.items() <= parse(data).items():
+        raise ValueError("Snapshot includes a revoked or changed entry")
+    print(f"Verified {len(entries)} entries")
+
+
+def sync(args):
     commit = git("rev-parse", "HEAD").decode().strip()
-    if args.commit is not None and args.commit != commit:
+    if getattr(args, "commit", None) not in (None, commit):
         raise ValueError(f"Expected --commit to match the full HEAD SHA ({commit})")
     data = pinned_manifest(commit)
-    current = os.environ.get("COMPILER_SNAPSHOT")
-    if args.verify_only:
-        if not current:
-            raise ValueError("Set COMPILER_SNAPSHOT to the recorded absolute path")
-        result = Path(current)
-        active = recorded(store, result)
-        approved = parse(data)
-        if not active.items() <= approved.items():
-            raise ValueError("Snapshot includes a revoked or changed entry")
-        print(f"Verified {len(active)} entries")
-        data = (result / MANIFEST.name).read_bytes()
-    else:
-        if git("status", "--porcelain"):
-            raise ValueError("Use a clean checkout of the approved commit")
-        regular(ROOT / MANIFEST)
-        if (ROOT / MANIFEST).read_bytes() != data:
-            raise ValueError("Working manifest differs from approved Git content")
-        previous = Path(current) if current and not args.fresh else None
-        with lock(store):
-            result = stage(store, commit, data, previous, args.fresh)
+    state = read_config()
+    config = state[1]
+    store = resolve_store(ROOT, config)
+    if not re.fullmatch(r"/[a-zA-Z0-9_./-]+", str(store)):
+        raise ValueError("Use a simple absolute store path")
+    active = Path(config[CURRENT]) if CURRENT in config else None
+    previous = Path(config[PREVIOUS]) if PREVIOUS in config else None
     print("Policy commit:", commit)
-    print("Manifest SHA-256:", hashlib.sha256(data).hexdigest())
-    print("Snapshot:", result)
+    if args.command == "status":
+        path = staging(store, data)
+        entries = parse(data)
+        count = 0
+        if path.exists():
+            directory(path)
+            count = sum((path / key).is_file() for key in entries)
+        print("Store:", store)
+        print("Selected (not running state):", active)
+        print("Previous:", previous)
+        print(f"Staged (not verified): {count}/{len(entries)}")
+        return
+    clean(commit, data)
+    target = active
+    if args.command == "verify":
+        allowed(store, active, data)
+    else:
+        store.mkdir(mode=0o700, exist_ok=True)
+        with lock(ROOT), lock(store):
+            if read_config() != state:
+                raise ValueError(".env changed during operation")
+            if args.command == "rollback":
+                allowed(store, previous, data)
+                target = previous
+                select_snapshot(state, commit, data, target, active)
+            elif not args.fresh and active and recorded(store, active) == parse(data) and (
+                    active / MANIFEST.name).read_bytes() == data:
+                print(f"Already verified {len(parse(data))} entries")
+            else:
+                target = stage(store, commit, data, active, args.fresh)
+                try:
+                    select_snapshot(state, commit, data, target, None if args.fresh else active)
+                except BaseException:
+                    if read_config()[1].get(CURRENT) != str(target):
+                        target.rename(staging(store, data))
+                    raise
+    print("Snapshot commit:", target.name.split("-")[0])
+    print("Manifest SHA-256:", hashlib.sha256((target / MANIFEST.name).read_bytes()).hexdigest())
+    print("Selected:", target)
 
 
 def resolve_version(language, version, entries):
@@ -467,14 +558,13 @@ def main(argv=None):
         if not args.check:
             setattr(args, args.command, (args.language, args.version))
         return update(ROOT / MANIFEST, args)
-    args.verify_only = args.command == "verify"
-    if args.command in ("status", "rollback"):
-        raise ValueError("Selection unavailable")
-    run(args)
+    sync(args)
 
 
 if __name__ == "__main__":
     try:
         main()
+    except BlockingIOError:
+        sys.exit("Another compiler operation is running")
     except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         sys.exit(f"Compiler operation failed: {error}")

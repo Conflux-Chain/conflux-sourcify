@@ -27,11 +27,17 @@ class SnapshotTest(unittest.TestCase):
         self.git("init", "-q")
         self.path = self.repo / m.MANIFEST
         self.path.parent.mkdir(parents=True)
+        (self.repo / ".gitignore").write_text(".env\nexec-compilers/\n.env.compiler-*\n")
+        self.git("add", ".gitignore")
+        self.env = self.repo / ".env"
+        self.env.write_text(f"SECRET=keep\nCOMPILER_STORE={self.store}\n")
         self.commit([FE])
         for ctx in (patch.object(install, "ROOT", self.repo),
-                    patch.dict(os.environ, COMPILER_STORE=str(self.store), COMPILER_SNAPSHOT="")):
+                    patch.dict(os.environ)):
             ctx.start()
             self.addCleanup(ctx.stop)
+        for key in m.MANAGED:
+            os.environ.pop(key, None)
         self.download_original = m.download
         fetch = patch.object(install, "download", side_effect=lambda k, p: p.write_bytes(k.encode()))
         self.download = fetch.start()
@@ -48,25 +54,27 @@ class SnapshotTest(unittest.TestCase):
 
     def stage(self, fresh=False, verify=False, commit=None):
         before = set(self.store.iterdir())
-        install.run(type("Args", (), dict(fresh=fresh, verify_only=verify, commit=commit)))
+        args = ["verify" if verify else "install"]
+        if commit is not None:
+            args.extend(["--commit", commit])
+        install.main(args + (["--fresh"] if fresh else []))
         new = set(self.store.iterdir()) - before
         if verify:
             self.assertFalse(new)
             return
+        if not new:
+            return Path(m.read_config()[1]["COMPILER_SNAPSHOT"])
         self.assertEqual(len(new), 1)
         return new.pop()
 
     def test_incremental_and_revoked_rollback(self):
         first = self.stage()
-        os.environ["COMPILER_SNAPSHOT"] = str(first)
         self.download.reset_mock()
         self.commit([JS, BIN, FE])
         second = self.stage()
         self.assertEqual(self.download.call_count, 2)
         self.assertFalse((first / FE).samefile(second / FE))
-        self.assertEqual(os.environ["COMPILER_SNAPSHOT"], str(first))
         self.stage(verify=True)
-        os.environ["COMPILER_SNAPSHOT"] = str(second)
         self.commit([JS, BIN])
         with self.assertRaisesRegex(ValueError, "revoked"):
             self.stage(verify=True)
@@ -75,7 +83,6 @@ class SnapshotTest(unittest.TestCase):
             clean = self.stage(fresh=True)
         self.assertEqual(self.download.call_count, 2)
         self.assertFalse((clean / FE).exists())
-        os.environ["COMPILER_SNAPSHOT"] = str(clean)
         self.stage(verify=True)
         self.assertEqual(self.download.call_count, 2)
 
@@ -84,7 +91,6 @@ class SnapshotTest(unittest.TestCase):
         for commit in (None, head):
             snapshot = self.stage(commit=commit)
             self.assertTrue(snapshot.name.startswith(head + "-"))
-            os.environ["COMPILER_SNAPSHOT"] = str(snapshot)
             self.stage(verify=True, commit=commit)
         self.assertEqual(self.download.call_count, 1)
 
@@ -104,7 +110,6 @@ class SnapshotTest(unittest.TestCase):
 
     def test_failure_does_not_publish(self):
         active = self.stage()
-        os.environ["COMPILER_SNAPSHOT"] = str(active)
         before = set(self.store.iterdir())
         self.commit([JS, FE])
         for reason in (OSError(28, "No space"), InterruptedError("interrupted"),
@@ -121,7 +126,6 @@ class SnapshotTest(unittest.TestCase):
                        "hardlink", "manifest", "linked-directory"):
             with self.subTest(change=change):
                 path = self.stage(fresh=True)
-                os.environ["COMPILER_SNAPSHOT"] = str(path)
                 file = path / FE
                 if change == "missing":
                     file.unlink()
@@ -162,7 +166,7 @@ class SnapshotTest(unittest.TestCase):
             self.download.side_effect = fetch
             with self.assertRaisesRegex(ValueError, "239/245"):
                 m.stage(self.store, "a"*40, content)
-            self.assertEqual([x.args[0] for x in wait.call_args_list], [1, 2, 4])
+            self.assertEqual([x[0][0] for x in wait.call_args_list], [1, 2, 4])
         self.assertEqual(self.download.call_count, 243)
         self.download.reset_mock()
         self.download.side_effect = lambda k, p: p.write_bytes(k.encode())
@@ -201,3 +205,39 @@ class SnapshotTest(unittest.TestCase):
         m.stage(self.store, "a"*40, data([FE, JS]))
         m.stage(self.store, "a"*40, content, fresh=True)
         self.assertEqual(self.download.call_count, 3)
+
+    def test_selection(self):
+        first = self.stage()
+        self.commit([JS, FE])
+        second = self.stage()
+        before = self.env.read_bytes()
+        self.assertEqual(second, self.stage())
+        m.main(["status"])
+        m.main(["verify"])
+        self.assertEqual(before, self.env.read_bytes())
+        m.main(["rollback"])
+        self.assertIn(f"COMPILER_SNAPSHOT={first}\n", self.env.read_text())
+        self.commit([FE])
+        with self.assertRaisesRegex(ValueError, "revoked"):
+            m.main(["rollback"])
+
+    def test_config_failure(self):
+        original = self.env.read_bytes()
+        with patch.object(m.os, "replace", side_effect=OSError("full")):
+            with self.assertRaises(OSError):
+                self.stage()
+        self.assertEqual(self.env.read_bytes(), original)
+        self.stage()
+        self.assertEqual(self.download.call_count, 1)
+        self.assertTrue(self.env.read_bytes().startswith(original))
+        with patch.dict(os.environ, COMPILER_SNAPSHOT="/old"), self.assertRaises(ValueError):
+            m.main(["verify"])
+        self.env.write_bytes(original * 2)
+        with self.assertRaises(ValueError):
+            m.main(["update"])
+
+    def test_default_install(self):
+        self.env.unlink()
+        m.main(["install"])
+        self.assertIn(str(self.repo / "exec-compilers"), self.env.read_text())
+        self.assertFalse(self.git("status", "--porcelain"))
