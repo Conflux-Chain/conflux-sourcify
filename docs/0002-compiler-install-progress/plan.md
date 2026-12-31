@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Add an opt-in `--verbose` mode to `scripts/install-compiler-snapshot` that reports stable per-file progress without changing default output or security checks.
+**Goal:** Add an opt-in `--verbose` mode to `scripts/compiler install` that reports stable per-file progress without changing default output or security checks.
 
 **Architecture:** Keep the existing manifest iteration, download, copy, digest verification, and temporary snapshot flow. Thread a boolean verbose flag through install and verification helpers, emitting progress only at file boundaries. Reuse the existing Python test style and subprocess fixtures where possible.
 
@@ -29,7 +29,7 @@
 ### Task 1: Add the verbose option and installation progress
 
 **Files:**
-- Modify: `scripts/install-compiler-snapshot`
+- Modify: `scripts/compiler install`
 - Test: `test/snapshots/test_install_compiler_snapshot.py` or the repository's existing snapshot-script test file
 
 **Interfaces:**
@@ -46,7 +46,7 @@
 ### Task 2: Add verbose verification and failure coverage
 
 **Files:**
-- Modify: `scripts/install-compiler-snapshot`
+- Modify: `scripts/compiler install`
 - Test: `test/snapshots/test_install_compiler_snapshot.py` or the repository's existing snapshot-script test file
 
 **Interfaces:**

@@ -4,7 +4,7 @@
 
 ## 范围
 
-- 支持 `scripts/install-compiler-snapshot --verbose`。
+- 支持 `scripts/compiler install --verbose`。
 - 详细输出包含当前序号、清单总数、文件键和动作（复用或下载）。
 - 每个文件完成摘要校验后输出完成事件。
 - 默认模式不输出逐文件中间日志。
