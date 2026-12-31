@@ -1,6 +1,6 @@
 # S04 · 验收方法
 
-[验收标准](spec.md) · [任务状态](plan.md)
+[验收标准](spec.md) · [任务状态](plan.md) · [分阶段结果和未验证项](review.md)
 
 ## 对照流程
 
@@ -12,7 +12,7 @@
 
 ## 安全验收 · T04
 
-按 [README](../../README.md#preinstall-trusted-compilers) 预置可信测试制品。在断网容器中完成构建，设置 FE_REPO 和 COMPILER_MANIFEST，另运行 `node --test test/security/fe-workspace.cjs`。使用空白任务目录、无害标记文件和专用编译器副本。每次核对返回状态、目录快照和制品摘要。
+按 [README](../../README.md#3-preinstall-trusted-compilers) 预置可信测试制品。在断网容器中完成构建，设置 FE_REPO 和 COMPILER_MANIFEST，另运行 `node --test test/security/fe-workspace.cjs`。使用空白任务目录、无害标记文件和专用编译器副本。每次核对返回状态、目录快照和制品摘要。
 
 | ID | 场景与断言 |
 |---|---|

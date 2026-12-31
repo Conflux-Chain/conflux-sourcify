@@ -1,4 +1,4 @@
-# Linux AMD64 compiler candidates
+# Linux AMD64 compiler manifest
 
 [ADR-0012](../docs/decisions.md#adr-0012) and [ADR-0014](../docs/decisions.md#adr-0014) record the approved digest exceptions. Deployment approval is pending. The release operator must use an independently approved Git revision. Do not derive trust from installed files.
 

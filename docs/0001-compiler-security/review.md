@@ -1,6 +1,14 @@
-# S04 · 审核 B 与补充验收
+# S04 · 修复与验收记录
 
-**审核 B 已批准，审核版本为 `e16e00fa`。** 已进入补充验收。[T08 收尾记录](#t08)已更新。保持 Draft，等待人工复核。合并、部署和生产恢复均需另行授权。
+**实施与隔离验收已收尾，等待人工代码审查。** 审核 B 批准的是 `e16e00fa`。以下按阶段保留原始结果，早期失败和缺测反映当时的版本。
+
+| 阶段 | 已核实结果 |
+|---|---|
+| [T08](#t08) | 离线全量回归两次 199/199。150 个完整版本覆盖 245 个制品。实时 RPC 单独运行 |
+| [T09](#t09) | 快照测试 25 项通过，覆盖中断恢复、撤销和回退 |
+| [T10](#t10) | 新镜像启动两个服务，五项只读挂载。五条验证及回读通过，245 项摘要复核一致。未重跑全量业务套件 |
+
+**上线前另验**　原生 AMD64、真实链及跨链业务、Monitor 同步和生产信任配置。保留 Node 引擎告警、上游自检联网尝试和同身份隔离限制。详见[验收边界](#验收边界)及[部署手册](operations.md#首次部署)。
 
 [计划](plan.md) · [验收矩阵](acceptance.md) · [决策](../decisions.md) · [升级前对照](regression.tsv)
 
@@ -38,7 +46,7 @@
 | `ae78a5a5` | [源码获取](../../services/validation/SolidityMetadataContract.ts#L204)仅对配置网关使用可信选项，限制 CID 并保留哈希校验。模拟网关取回和缺失用例均通过，Worker 10/10 |
 | `f18cd579` | [输入校验](../../services/compiler/inputs.ts)拒绝不规范的 Fe 文件集合和错误版本。入口测试从 8 通过、5 失败到 13 全通过 |
 | `f0fbd5a1` | [初始化](../../services/verification/VerificationService.ts#L98)仅读部署清单。[入口](../../routes/api/middlewares.ts#L240)拒绝未支持版本，适配器按[清单](../../services/compiler/manifest.ts)逐次校验文件。5 项[策略测试](../../test/unit/compilerPolicy.spec.ts)通过 |
-| `4607805c` | [Compose](../../docker-compose.yaml)固定路径并挂载四个只读仓库和清单。[预置步骤](../../README.md#preinstall-trusted-compilers) |
+| `4607805c` | [Compose](../../docker-compose.yaml)固定路径并挂载四个只读仓库和清单。[预置步骤](../../README.md#3-preinstall-trusted-compilers) |
 | `b563d635` | [Fe 独立测试](../../test/security/fe-workspace.cjs)的 4 个子用例通过 |
 
 沿用[基线环境](baseline.md)，测试禁止外网。两份副本的业务与测试文件逐字节对照 `b563d635`。一份按基线禁用安装脚本，另一份离线执行完整安装。均使用一次性 MySQL 和本地 Hardhat。回归使用 28 个 solc-js 和 1 个 Fe ARM64，测试清单 SHA-256 为 `ac0d44b6c3ad07e5cc686ea35ce94221aab24473abf06bf78347dd1c189177a3`。
