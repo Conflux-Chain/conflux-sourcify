@@ -269,3 +269,22 @@ class SnapshotTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed"):
             m.main(["update"])
         self.assertTrue(self.env.read_text().endswith(f"={old}\nCOMMENT=changed\n"))
+
+    def test_interrupted_headers(self):
+        path = m.staging(self.store, data([FE]))
+        path.mkdir()
+        (path / ".headers").write_bytes(b"incomplete")
+        self.stage()
+
+    def test_incremental_reads_source_once(self):
+        self.stage()
+        self.commit([FE, JS])
+        with patch.object(m, "recorded", wraps=m.recorded) as check:
+            self.stage()
+            self.assertEqual(check.call_count, 1)
+
+    def test_compose_override(self):
+        for name in ("COMPOSE_ENV_FILES", "COMPOSE_DISABLE_ENV_FILE"):
+            with patch.dict(os.environ, {name: "other"}), self.assertRaisesRegex(ValueError, name):
+                m.main(["install"])
+        self.download.assert_not_called()

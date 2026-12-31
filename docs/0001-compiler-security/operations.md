@@ -35,6 +35,7 @@
 
 ```bash
 unset COMPILER_STORE COMPILER_SNAPSHOT COMPILER_PREVIOUS_SNAPSHOT
+unset COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE
 ./scripts/compiler verify
 ./scripts/compiler status
 ```
@@ -93,13 +94,19 @@ git diff -- compilers/linux-amd64/compiler-manifest.sha256
 
 ### 人工启用与确认
 
-先确认选定路径和审批记录一致。下列命令只重建 verification，可能短暂中断服务。
+先确认选定路径和审批记录一致。先运行以下命令，核对五项来源与选定路径一致，且均为只读。
+
+```bash
+docker compose --env-file .env config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["verification"]["volumes"])'
+```
+
+下列命令只重建 verification，可能短暂中断服务。
 
 ```bash
 ./scripts/compiler verify &&
-docker compose up -d --no-deps --force-recreate verification &&
-docker compose ps verification &&
-docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' "$(docker compose ps -q verification)"
+docker compose --env-file .env up -d --no-deps --force-recreate verification &&
+docker compose --env-file .env ps verification &&
+docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' "$(docker compose --env-file .env ps -q verification)"
 ```
 
 任一步失败都会停止后续命令。确认服务健康，五个编译器挂载来自同一选定快照且 `RW` 均为 `false`。用已知合约验证并回读。记录提交号、镜像摘要及快照路径。重建失败时先确认实际运行状态，不要仅凭 `status` 判断发布成功。
