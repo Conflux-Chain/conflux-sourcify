@@ -34,7 +34,7 @@
 - [x] **T07.2 历史兼容**　按 ADR-0011 排除缺少运行时代码的构建，保留七位 commit 拒绝测试。对应 AC17。
 - [x] **T07.3 首批清单**　逐项复核候选范围，历史摘要例外逐项独立审核。提交清单与来源规则，逐项审批记录内部留存，不提交二进制。对应 AC14、17。
 - [x] **T07.4 宿主机预装**　实现首次、增量、全新安装和只读检查。测试独立复制、下载失败、空间不足和完整性失败。对应 AC15。
-- [x] **T07.5 手工部署**　适配五个只读挂载的宿主路径。在隔离环境按[运维手册](operations.md#t07)演练快照安装、切换、撤销和回退。对应 AC15、16。
+- [x] **T07.5 手工部署**　适配五个只读挂载的宿主路径。在隔离环境按[运维手册](operations.md#t09)演练快照安装、切换、撤销和回退。对应 AC15、16。
 - [x] **T07.6 复测**　按历史完整版本集合和扩展候选逐项验收，再在目标镜像重跑 T04、T05。记录剩余失败及缺测。对应 AC17 和原有验收条件。
 
 方案确认不授予制品信任或生产发布权限。验收通过前保持 Draft。
@@ -50,7 +50,7 @@
 
 ## T09
 
-**单一编译器管理命令实施计划** · 设计已确认，计划待复核。见[规格](spec.md#t09)、[设计](design.md#t09)、[决策](../decisions.md#adr-0016--编译器快照管理)和[验收](acceptance.md#t09)。
+**单一编译器管理命令实施计划** · 已实施，待人工复核。见[规格](spec.md#t09)、[设计](design.md#t09)、[决策](../decisions.md#adr-0016--编译器快照管理)和[验收](acceptance.md#t09)。
 
 **目标**　首次安装和日常更新各用一条命令。普通失败保留已核验进度，选定成功后由部署人员手工重建服务。
 
@@ -60,26 +60,26 @@
 
 **复核重点**　短版本对应多个构建、仓库内链接或受跟踪路径、中途损坏的暂存文件、终端环境覆盖配置、回退目标含已撤销版本。
 
-### T09.1 · 单入口与清单（AC21）
+### Task 1: T09.1 · 单入口与清单（AC21）
 
-- [ ] 在 `test/snapshots/test_manifest.py`、`test_install.py` 改用单一加载器。新增 `test_cli.py`，确认新命令缺失时失败。断言帮助列出八个子命令，旧路径不存在。
-- [ ] 将 `scripts/update-compiler-manifest`、`scripts/install-compiler-snapshot`、`scripts/compiler_manifest.py` 合并到 `scripts/compiler` 并删除原文件。`main(argv)` 分派命令，`resolve_version(language, version, entries)` 仅返回唯一完整版本。
-- [ ] 验证 check 不写入、add 只接受官方摘要、revoke 离线移除同版本两种模式。歧义时列出候选且清单原文不变。提交 `refactor(compilers): consolidate management into one CLI`。
+- [x] 在 `test/snapshots/test_manifest.py`、`test_install.py` 改用单一加载器。新增 `test_cli.py`，确认新命令缺失时失败。断言帮助列出八个子命令，旧路径不存在。
+- [x] 将 `scripts/update-compiler-manifest`、`scripts/install-compiler-snapshot`、`scripts/compiler_manifest.py` 合并到 `scripts/compiler` 并删除原文件。`main(argv)` 分派命令，`resolve_version(language, version, entries)` 仅返回唯一完整版本。
+- [x] 验证 check 不写入、add 只接受官方摘要、revoke 离线移除同版本两种模式。歧义时列出候选且清单原文不变。提交 `refactor(compilers): consolidate management into one CLI`。
 
-### T09.2 · 存储和续装（AC18、AC19）
+### Task 2: T09.2 · 存储和续装（AC18、AC19）
 
-- [ ] 在 `test/snapshots/test_install.py` 增加默认目录、外部目录、路径冲突和故障测试。模拟第 240 项失败，断言四次尝试后退出，重跑只下载 6 项。
-- [ ] 在 `scripts/compiler` 实现 `resolve_store(root, config)`、`download_verified(key, digest, target)` 和 `stage(store, commit, data, previous, fresh)`。仅允许根目录的 exec-compilers 或专用外部目录。使用排他锁、按清单摘要区分暂存、单文件校验后改名及整体验证。
-- [ ] 更新 `.gitignore` 和 `.dockerignore`。验证链接、跟踪冲突、并发、清单变化、半文件、篡改、磁盘不足和 404。超时、429、5xx 按 1、2、4 秒退避，限制 Retry-After。显式 --fresh 不复用。提交 `feat(compilers): resume verified downloads safely`。
+- [x] 在 `test/snapshots/test_install.py` 增加默认目录、外部目录、路径冲突和故障测试。模拟第 240 项失败，断言四次尝试后退出，重跑只下载 6 项。
+- [x] 在 `scripts/compiler` 实现 `resolve_store(root, config)`、`download_verified(key, digest, target)` 和 `stage(store, commit, data, previous, fresh)`。仅允许根目录的 exec-compilers 或专用外部目录。使用排他锁、按清单摘要区分暂存、单文件校验后改名及整体验证。
+- [x] 更新 `.gitignore` 和 `.dockerignore`。验证链接、跟踪冲突、并发、清单变化、半文件、篡改、磁盘不足和 404。超时、429、5xx 按 1、2、4 秒退避，限制 Retry-After。显式 --fresh 不复用。提交 `feat(compilers): resume verified downloads safely`。
 
-### T09.3 · 选择与回退（AC19、AC20）
+### Task 3: T09.3 · 选择与回退（AC19、AC20）
 
-- [ ] 在 `test/snapshots/test_cli.py` 用临时检出验证首次选择、重复运行、旧部署迁移、配置写入失败、重复变量及终端覆盖。失败时旧配置须逐字节不变。
-- [ ] 在 `scripts/compiler` 让 install 和 update 共用 `sync`。用 `select_snapshot` 原子更新 .env 中的 COMPILER_SNAPSHOT 和 COMPILER_PREVIOUS_SNAPSHOT。保持无关配置及权限，拒绝覆盖并发修改，禁止输出凭据。
-- [ ] 验证 status 和 verify 只读。rollback 复查旧快照和最新清单，拒绝撤销项及摘要变化。重复同步不覆盖回退记录，不自动重启。提交 `feat(compilers): select and roll back verified snapshots`。
+- [x] 在 `test/snapshots/test_cli.py` 用临时检出验证首次选择、重复运行、旧部署迁移、配置写入失败、重复变量及终端覆盖。失败时旧配置须逐字节不变。
+- [x] 在 `scripts/compiler` 让 install 和 update 共用 `sync`。用 `select_snapshot` 原子更新 .env 中的 COMPILER_SNAPSHOT 和 COMPILER_PREVIOUS_SNAPSHOT。保持无关配置及权限，拒绝覆盖并发修改，禁止输出凭据。
+- [x] 验证 status 和 verify 只读。rollback 复查旧快照和最新清单，拒绝撤销项及摘要变化。重复同步不覆盖回退记录，不自动重启。提交 `feat(compilers): select and roll back verified snapshots`。
 
-### T09.4 · 运维与隔离验收（AC18–AC21）
+### Task 4: T09.4 · 运维与隔离验收（AC18–AC21）
 
-- [ ] 按[验收步骤](acceptance.md#t09)在临时检出验证故障恢复、默认及外部目录、Git 状态、Docker 构建排除项和五个只读挂载。确认重建前旧服务保持运行，重建后验证并回读。
-- [ ] 更新 `README.md`、`compilers/README.md` 和本目录 `operations.md`，只保留新命令及迁移说明。核对每条操作与 CLI 帮助一致。
-- [ ] 在 `review.md` 记录测试结果和限制，核对清单摘要不变、提交范围及远端 Draft 状态。提交 `docs(compilers): publish the single-command runbook and acceptance results`。不合并、不部署。
+- [x] 按[验收步骤](acceptance.md#t09)在临时检出验证故障恢复、默认及外部目录、Git 状态、Docker 构建排除项和五个只读挂载。确认重建前旧服务保持运行，重建后验证并回读。
+- [x] 更新 `README.md`、`compilers/README.md` 和本目录 `operations.md`，只保留新命令及迁移说明。核对每条操作与 CLI 帮助一致。
+- [x] 在 `review.md` 记录测试结果和限制，核对清单摘要不变、提交范围及远端 Draft 状态。提交 `docs(compilers): publish the single-command runbook and acceptance results`。不合并、不部署。

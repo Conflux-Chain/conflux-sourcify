@@ -79,15 +79,12 @@ To enable DingTalk or Telegram alerts, or to access an Etherscan API that requir
 
 ### Preinstall trusted compilers
 
-Use the [manual snapshot runbook](docs/0001-compiler-security/operations.md)
-before invoking Compose. The host tools require Git, Python 3 and curl. Use a
-clean checkout of an independently approved project commit and a private store
-outside the checkout. The draft manifest is for isolated testing only.
-
-Compose requires `COMPILER_SNAPSHOT` in the shell or Compose environment.
-Use the absolute path printed by `scripts/install-compiler-snapshot` after
-checking the release record. The script does not change the running service.
-Keep the selected path available for subsequent Compose commands.
+From a clean, approved checkout run `./scripts/compiler install` and
+`./scripts/compiler verify`. Use Git, Python 3.7+ and curl on the host.
+The tool stores snapshots under `exec-compilers/` by default and selects
+one in the local `.env`. It never restarts verification. Follow the
+[runbook](docs/0001-compiler-security/operations.md#t09) for migration,
+external storage, manual activation and rollback.
 
 | Snapshot entry | Read-only location inside verification |
 | --- | --- |

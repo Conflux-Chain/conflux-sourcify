@@ -2,16 +2,25 @@
 
 [ADR-0012](../docs/decisions.md#adr-0012) and [ADR-0014](../docs/decisions.md#adr-0014) record the approved digest exceptions. Deployment approval is pending. The release operator must use an independently approved Git revision. Do not derive trust from installed files.
 
-The [manifest](linux-amd64/compiler-manifest.sha256) contains only SHA-256 digests and artifact keys. The scripts derive official download URLs from those keys.
+The [manifest](linux-amd64/compiler-manifest.sha256) contains only SHA-256 digests and artifact keys. The tool derives official download URLs from those keys.
 
 ## Commands
 
-Run both scripts from the repository root. Follow the [runbook](../docs/0001-compiler-security/operations.md#t07) to configure the compiler store and select an approved revision before installation.
+Run [scripts/compiler](../scripts/compiler) from the repository root.
+See the [runbook](../docs/0001-compiler-security/operations.md#t09) before deployment.
 
-| Script | Usage |
+| Command | Action |
 |---|---|
-| [`scripts/update-compiler-manifest`](../scripts/update-compiler-manifest) | Use `--check` to compare releases without editing. Use `--add LANGUAGE FULL_VERSION` or `--revoke LANGUAGE FULL_VERSION` to propose a manifest change. |
-| [`scripts/install-compiler-snapshot`](../scripts/install-compiler-snapshot) | Stage from `HEAD` by default. Add `--commit SHA` to require an exact match with the reviewed commit. Use `--fresh` to download all artifacts again or `--verify-only` to check the selected snapshot. Installation does not switch the running service. |
+| `./scripts/compiler check` | Compare official releases without editing. |
+| `./scripts/compiler add LANGUAGE VERSION` | Propose a release with published digests. |
+| `./scripts/compiler revoke LANGUAGE VERSION` | Remove a version offline for review. |
+| `./scripts/compiler install` or `./scripts/compiler update` | Prepare and select a verified snapshot. Use `--fresh` to skip reuse. |
+| `./scripts/compiler status` | Show selection and progress. |
+| `./scripts/compiler verify` | Verify the selection against the approved checkout. |
+| `./scripts/compiler rollback` | Select the previous snapshot if still authorized. |
+
+Install, update and verify default to HEAD. Use `--commit SHA` to require
+an exact match. Recreate the service manually after approval.
 
 ## Official sources
 
