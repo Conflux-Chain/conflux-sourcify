@@ -241,3 +241,31 @@ class SnapshotTest(unittest.TestCase):
         m.main(["install"])
         self.assertIn(str(self.repo / "exec-compilers"), self.env.read_text())
         self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_local_conflicts(self):
+        self.env.chmod(0o666)
+        with self.assertRaises(ValueError):
+            m.main(["install"])
+        self.env.chmod(0o600)
+        self.git("add", "-f", ".env")
+        with self.assertRaisesRegex(ValueError, "tracked"):
+            m.main(["install"])
+        self.download.assert_not_called()
+
+    def test_migration_and_config_race(self):
+        head = self.git("rev-parse", "HEAD")
+        old = m.stage(self.store, head, self.path.read_bytes())
+        with self.env.open("a") as file:
+            file.write(f"COMPILER_SNAPSHOT={old}\n")
+        m.main(["verify"])
+        self.commit([FE, JS])
+
+        def concurrent(key, path):
+            path.write_bytes(key.encode())
+            with self.env.open("a") as file:
+                file.write("COMMENT=changed\n")
+
+        self.download.side_effect = concurrent
+        with self.assertRaisesRegex(ValueError, "changed"):
+            m.main(["update"])
+        self.assertTrue(self.env.read_text().endswith(f"={old}\nCOMMENT=changed\n"))
