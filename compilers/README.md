@@ -11,7 +11,7 @@ Run both scripts from the repository root. Follow the [runbook](../docs/0001-com
 | Script | Usage |
 |---|---|
 | [`scripts/update-compiler-manifest`](../scripts/update-compiler-manifest) | Use `--check` to compare releases without editing. Use `--add LANGUAGE FULL_VERSION` or `--revoke LANGUAGE FULL_VERSION` to propose a manifest change. |
-| [`scripts/install-compiler-snapshot`](../scripts/install-compiler-snapshot) | Run without flags to stage a snapshot. Use `--fresh` to download all artifacts again or `--verify-only` to check the selected snapshot. Installation does not switch the running service. |
+| [`scripts/install-compiler-snapshot`](../scripts/install-compiler-snapshot) | Stage from `HEAD` by default. Add `--commit SHA` to require an exact match with the reviewed commit. Use `--fresh` to download all artifacts again or `--verify-only` to check the selected snapshot. Installation does not switch the running service. |
 
 ## Official sources
 

@@ -6,23 +6,26 @@
 
 ### 准备新快照
 
-1. 准备 Git、Python 3、curl 和 Docker Compose v2。在业务目录外选择专用存储目录。仅部署人员可写。首次使用时创建目录。
-2. 从独立审批记录取得完整的项目 Git 提交号。核对 `git rev-parse HEAD` 和 `git status --short`。提交不符或工作区有改动时停止。
-3. 将审批记录中的提交号写入存储目录的 `approved-commit`。不要用当前 HEAD 自动批准。以下变量由部署人员填写。
+准备 Git、Python 3、curl 和 Docker Compose v2。检出已获批的项目提交。脚本默认使用当前 `HEAD`，不会自动确认审批状态。安装时工作区必须干净。
+
+首次安装在业务目录外创建专用存储目录，仅允许部署人员写入。
 
 ```bash
 export COMPILER_STORE=/srv/verification-compilers
 mkdir -p -m 700 "$COMPILER_STORE"
-printf '%s\n' "${REVIEWED_SHA:?请填写已批准的完整提交号}" > "$COMPILER_STORE/approved-commit"
+unset COMPILER_SNAPSHOT
+scripts/install-compiler-snapshot
 ```
 
-4. 选择一条命令。日常更新前，将 `COMPILER_SNAPSHOT` 设为在用快照的绝对路径。首次安装时清空该变量。脚本只读取已导出的环境变量。
+日常更新时，导出相同的 `COMPILER_STORE`，将 `COMPILER_SNAPSHOT` 设为在用快照的绝对路径。按需选择下列命令。
 
 | 操作 | 命令 |
 |---|---|
 | 首次安装或普通更新 | `scripts/install-compiler-snapshot` |
 | 事故后重建，不读取旧制品 | `scripts/install-compiler-snapshot --fresh` |
 | 只检查选定的快照 | `scripts/install-compiler-snapshot --verify-only` |
+
+可给上述任一命令加 `--commit`，传入审批记录中的完整项目提交号。例如 `scripts/install-compiler-snapshot --commit "$REVIEWED_SHA"`。提交号与当前 `HEAD` 不一致时立即停止。脚本不会切换提交，也不再读取旧的 `approved-commit` 文件。
 
 普通更新先核验旧快照，再复制摘要相同的文件。记录新路径、清单摘要和复制、下载、校验数量。任何错误均停止发布。保留当前和上一份合格快照，另预留一份暂存空间。禁止清理在用目录和取证材料。
 
@@ -76,7 +79,7 @@ for mount in json.load(sys.stdin)["services"]["verification"]["volumes"]:
 
 ## 回退
 
-核对上一份快照的发布资格和撤销记录。保留最新的 `approved-commit`。将 `COMPILER_SNAPSHOT` 设为上一份快照的绝对路径，运行 `scripts/install-compiler-snapshot --verify-only`。脚本核对原始 Git 清单，并确认所有条目仍被最新审批允许。保留相关 Git 历史。核验通过后，用配套镜像和该完整快照重建容器。没有合格快照时保持停用。
+核对上一份快照的发布资格和撤销记录。保持项目检出在最新获批的提交上，不能切回旧快照的代码版本，否则可能遗漏后续撤销。将 `COMPILER_SNAPSHOT` 设为上一份快照的绝对路径，运行 `scripts/install-compiler-snapshot --verify-only`。脚本核对原始 Git 清单，并确认所有条目仍被最新审批允许。保留相关 Git 历史。核验通过后，用配套镜像和该完整快照重建容器。没有合格快照时保持停用。
 
 ## 清单位置
 
