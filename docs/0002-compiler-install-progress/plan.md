@@ -1,22 +1,72 @@
-# 编译器快照安装进度输出实施计划
+# Compiler Snapshot Install Progress Output Implementation Plan
 
-[规格](spec.md) · [设计](design.md) · [决策](../decisions.md)
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-## T01 · 文档与决策
+**Goal:** Add an opt-in `--verbose` mode to `scripts/install-compiler-snapshot` that reports stable per-file progress without changing default output or security checks.
 
-- [x] 记录 `--verbose` 的范围、输出约定和验收条件。
-- [x] 记录采用可选逐文件日志的决策。
+**Architecture:** Keep the existing manifest iteration, download, copy, digest verification, and temporary snapshot flow. Thread a boolean verbose flag through install and verification helpers, emitting progress only at file boundaries. Reuse the existing Python test style and subprocess fixtures where possible.
 
-## T02 · 参数与安装进度
+**Tech Stack:** Python 3, argparse, unittest, existing shell scripts and compiler snapshot test fixtures.
 
-- [ ] 增加 `--verbose` 参数并保持默认静默。
-- [ ] 为复用、下载和完成校验增加逐文件日志。
-- [ ] 补充安装路径测试。
+**Spec:** `docs/0002-compiler-install-progress/spec.md` and `docs/0002-compiler-install-progress/design.md`
 
-## T03 · 验证进度与回归
+## Global Constraints
 
-- [ ] 为 `--verify-only` 增加详细进度。
-- [ ] 补充默认输出、详细输出和失败路径测试。
-- [ ] 运行相关测试和静态检查，记录结果。
+- Default mode emits no per-file progress.
+- Verbose output contains only sequence, total, manifest key, action, and completion state.
+- `curl` remains quiet and no byte-level progress bar is added.
+- Existing digest, permission, layout, approval, and failure behavior remains unchanged.
+- Existing uncommitted business changes are outside this plan.
 
-每个任务使用独立 commit。所有任务完成后推送当前分支并创建 Draft PR。当前工作区已有未提交业务改动不属于本计划。
+## Review Focus
+
+- Empty or one-entry manifests must produce correct `N/N` counters. Test in the snapshot script test fixture.
+- `--verify-only --verbose` must report files without downloading or writing a new snapshot. Test with the existing verify-only fixture.
+- A failed download or digest check must not print a false completion event. Test with the existing failure fixture.
+- Reused and downloaded entries must be distinguishable. Test a mixed previous snapshot fixture.
+- Paths and URLs must not leak into logs beyond manifest keys. Assert output content in subprocess tests.
+
+### Task 1: Add the verbose option and installation progress
+
+**Files:**
+- Modify: `scripts/install-compiler-snapshot`
+- Test: `test/snapshots/test_install_compiler_snapshot.py` or the repository's existing snapshot-script test file
+
+**Interfaces:**
+- Produces parser flag `args.verbose: bool`.
+- Produces `stage(..., verbose: bool)` progress behavior consumed by later verification work.
+
+- [ ] Add a failing test asserting `--help` lists `--verbose` and default execution has no per-file progress.
+- [ ] Run the focused snapshot test and confirm the new assertions fail.
+- [ ] Add the argparse flag and thread it into the install path.
+- [ ] Add `[index/total] reusing|downloading <key>` and completion output around existing file operations, without changing operation order or validation.
+- [ ] Run the focused test and confirm it passes.
+- [ ] Commit with `feat: add verbose compiler snapshot install progress`.
+
+### Task 2: Add verbose verification and failure coverage
+
+**Files:**
+- Modify: `scripts/install-compiler-snapshot`
+- Test: `test/snapshots/test_install_compiler_snapshot.py` or the repository's existing snapshot-script test file
+
+**Interfaces:**
+- Consumes the `verbose` flag from Task 1.
+- Produces `verify(..., verbose: bool)` behavior for `--verify-only`.
+
+- [ ] Add failing tests for `--verify-only --verbose`, mixed reuse/download output, and failure without a false completion line.
+- [ ] Run the focused tests and confirm they fail.
+- [ ] Thread `verbose` through verification and emit the same stable counters and completion states without downloads or writes.
+- [ ] Run focused tests, then the complete snapshot test suite.
+- [ ] Commit with `test: cover verbose compiler snapshot progress`.
+
+### Task 3: Final verification and delivery
+
+**Files:**
+- No product files beyond the Task 1 and Task 2 changes.
+- Update: `docs/0002-compiler-install-progress/plan.md` with completed checkboxes and evidence.
+
+- [ ] Run the focused snapshot tests, Python syntax compilation, and relevant repository checks.
+- [ ] Inspect the diff and confirm unrelated working-tree changes remain untouched.
+- [ ] Commit the plan evidence as `docs: record compiler progress verification`.
+- [ ] Push the current branch.
+- [ ] Create a Draft PR that links the spec, design, plan, and ADR, and lists test evidence and remaining limitations.
