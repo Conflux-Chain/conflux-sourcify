@@ -230,9 +230,16 @@ f0458011dbcd48eb1e8e3311ed92d2c34906e5e55bf516c626b1efaf5d44fa58  js/soljson-v0.
 534b7d4079d13bb4cd10b7559dc105c2adec625df4105f20ebce47e6da60bfda  js/soljson-v0.8.8+commit.dddeac2f.js
 5b25f987aae32a0275fdc6c1be36cc47cf126024a04dafd8e4be39a1d1d1422c  js/soljson-v0.8.9+commit.e5eed63a.js
 fabe7068273d0f13963cddfb438efc5f285c4429b5f602057e7e9c99d2a9b2cb  js/soljson-v0.9.0+commit.e1c1dafd.js
+eb90aca57b7b956f2dd1c38ee4bfa6875baab5e32d65727b5471926f48a394aa  vyper/vyper.0.1.0-beta.16+commit.5e4a94a.linux
+4e5670abcc6dd67737e7f92b1188d9b993746bc07fdce8f8bafffb011a1ef316  vyper/vyper.0.2.0+commit.d2c0c87.linux
 df50fe2d8f5c305abbefb589bcea14019dd3f1012ed1baa717035167a6ddc1c5  vyper/vyper.0.3.10+commit.91361694.linux
+0529bd9ee5ad692774085219ba71ccc147a6bb397b3769f50321250502f347bb  vyper/vyper.0.3.3+commit.48e326f0.linux
+9821a075a87b9da70fec082d9c209c6dae37066338c3f4fb5cc4965cde870bfa  vyper/vyper.0.3.4+commit.f31f0ec4.linux
 00fe707d385952d66c2eefd61fc4c69c293a1496a1618b463244dd985dc12540  vyper/vyper.0.3.7+commit.6020b8bb.linux
+3413920cbb8f01149eb276aebc988b4eead3b1e821aaba467716dc0d9e3366b5  vyper/vyper.0.3.8+commit.036f1536.linux
 dab657bd826f1db92e54eb92d87f5efc8808fce40805dfe4cfbf416958fae019  vyper/vyper.0.4.0+commit.e9db8d9f.linux
+34453e1132163c44482112e95c4e1558a633e2d16c2a7d2361ac32e42de1d4e6  vyper/vyper.0.4.1+commit.8a93dd27.linux
+606970ac97fde7072593c33f4b75ca348754f4e962769432931f49fd6d174a26  vyper/vyper.0.4.1b1+commit.039d3692.linux
 7cc4214671dc78db8a3962f103bead22dd76b55ee370d6d333122e7f3368f4fa  vyper/vyper.0.4.2+commit.c216787f.linux
 c986ec370f18d20ee8f8607b25c504c2795d73211662a05c3a1114a6320db0db  vyper/vyper.0.4.3+commit.bff19ea2.linux
 16c0e2030cab259bf483a9d05fe137df78a8696af8962c7281c59460d3f97de4  vyper/vyper.0.5.0b1+commit.577d2534.linux
