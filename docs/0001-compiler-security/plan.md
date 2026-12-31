@@ -83,3 +83,10 @@
 - [x] 按[验收步骤](acceptance.md#t09)在临时检出验证故障恢复、默认及外部目录、Git 状态、Docker 构建排除项和五个只读挂载。确认重建前旧服务保持运行，重建后验证并回读。
 - [x] 更新 `README.md`、`compilers/README.md` 和本目录 `operations.md`，只保留新命令及迁移说明。核对每条操作与 CLI 帮助一致。
 - [x] 在 `review.md` 记录测试结果和限制，核对清单摘要不变、提交范围及远端 Draft 状态。提交 `docs(compilers): publish the single-command runbook and acceptance results`。不合并、不部署。
+
+## T10
+
+- [x] T10.1–2 在[运维手册](operations.md#首次部署)和 README 补齐全新部署、污染环境隔离、验收和失败恢复。
+- [x] T10.3 从模板移除旧编译目录赋值，说明存储与选择的职责。
+- [x] T10.4 使用配置端口的 HTTP 存活检查。
+- [x] T10.5 无缓存构建应用层，隔离启动两个服务并核对镜像与挂载。见[验收记录](review.md#t10)。
