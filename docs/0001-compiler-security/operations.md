@@ -2,6 +2,8 @@
 
 **固定摘要例外见 [ADR-0012](../decisions.md#adr-0012) 和 [ADR-0014](../decisions.md#adr-0014)。** 部署人员在项目根目录手工执行命令。安装不会切换服务。发布另需审批。
 
+> 当前使用 [T07 命令](#t07)。[T09 操作草案](#t09) 仅供评审，统一入口尚未实现。
+
 ## T07
 
 ### 准备新快照
@@ -84,3 +86,103 @@ for mount in json.load(sys.stdin)["services"]["verification"]["volumes"]:
 ## 清单位置
 
 Git 中唯一的授权清单为 `compilers/linux-amd64/compiler-manifest.sha256`。安装时脚本将获批原文复制到快照并逐字节比对。不要修改部署副本。拒绝重复键、摘要冲突、缺失或额外制品以及符号链接。
+
+## T09
+
+**操作草案，尚未上线。** 以下命令均在项目根目录执行。准备 Git、Python 3、curl、Docker Compose v2 和服务所需的本地 `.env`。部署机使用获批提交，安装前确认工作区干净。
+
+| 我要做什么 | 执行命令 | 接下来 |
+|---|---|---|
+| 首次下载 | `./scripts/compiler install` | 成功后人工启用 |
+| 同步已审核版本 | `./scripts/compiler update` | 有变更才重建服务 |
+| 查看所选快照和下载进度 | `./scripts/compiler status` | 不改变配置 |
+| 复核所选快照 | `./scripts/compiler verify` | 失败时停止发布 |
+| 查询上游新版本 | `./scripts/compiler check` | 不改清单，不下载二进制 |
+| 添加或撤销 | `./scripts/compiler add` 或 `revoke`，后接语言和版本 | 在开发分支修改清单，提交审核 |
+| 事故后全新下载 | `./scripts/compiler update --fresh` | 不复用旧文件，成功后人工启用 |
+| 选回上一快照 | `./scripts/compiler rollback` | 核对目标后人工启用 |
+
+### 首次安装
+
+```bash
+./scripts/compiler install
+```
+
+默认自动创建项目根目录的 `exec-compilers/`。无需手工建目录、复制路径或设置 `COMPILER_SNAPSHOT`。成功时显示制品数量、清单摘要和选定路径。首次安装失败时不要启动服务。
+
+**部署会清空项目目录时**，先在本地 `.env` 中配置一次外部路径，例如 `COMPILER_STORE=/srv/verification-compilers`。保留该目录和本地配置。不要对默认存储所在的检出执行 `git clean -fdx`，该命令会删除被忽略的制品和配置。
+
+### 从旧脚本迁移
+
+记录当前容器的五个挂载。沿用原外部存储目录时，将其绝对路径写入 `.env` 的 `COMPILER_STORE`，并将已核实的在用快照绝对路径写入 `COMPILER_SNAPSHOT`。清除当前终端的同名覆盖后核验。
+
+```bash
+unset COMPILER_STORE COMPILER_SNAPSHOT
+./scripts/compiler verify
+./scripts/compiler status
+```
+
+核验失败先查明原因。不要按目录时间猜测在用快照。迁移后由工具维护选择记录。
+
+### 日常更新或下载中断
+
+```bash
+./scripts/compiler update
+```
+
+使用当前获批 HEAD。需要核对指定提交时，用 `./scripts/compiler update --commit "$REVIEWED_SHA"` 代替上面的命令。已有相同快照且校验通过时无需重建。
+
+- 网络中断、429、5xx 最多重试三次。仍失败时先恢复网络，再重跑原命令。首次安装重跑 `install`。普通模式会复核已完成的文件，只补缺失项。
+- 404 时核对版本和官方附件。空间不足时先扩容。提示已有任务运行时等待结束。不要删除锁文件或在用快照。
+- 摘要不符、异常链接或权限错误时停止发布，保留现场。不要手工改摘要或把半成品移入正式目录。
+- 配置写入失败时检查 `.env` 权限、重复项和终端变量。纠正后重跑。禁止将暂存目录交给 Compose。
+
+### 收到缺少版本的告警
+
+在开发分支确认语言和版本。以下以 Vyper 为例，版本号换成告警中的实际版本。
+
+```bash
+./scripts/compiler check
+./scripts/compiler add vyper 0.4.3
+git diff -- compilers/linux-amd64/compiler-manifest.sha256
+```
+
+有多个构建时按提示提供完整版本。缺少发布摘要时按例外流程复核。审核合并后在部署机检出获批提交，执行 `./scripts/compiler update` 并人工启用。验证通过后通知调用方重试。
+
+### 撤销版本或应急重建
+
+发现污染时先停用受影响范围并保全证据。来源失信时先阻断该来源。开发分支可离线撤销，以下版本仅为示例。
+
+```bash
+./scripts/compiler revoke fe 26.0.0-alpha.12
+git diff -- compilers/linux-amd64/compiler-manifest.sha256
+```
+
+撤销只改 Git 清单，不会使在运行的服务立即停用该版本。Solidity 同一完整版本的两种模式一起撤销。审核合并后在部署机检出获批提交。
+
+- 普通下架执行 `./scripts/compiler update`。
+- 怀疑污染时确认保留条目均来自可信来源，再执行 `./scripts/compiler update --fresh`。每次全新重建都重新下载全部制品。
+
+人工启用后确认撤销版本被拒绝、保留版本可以验证，再恢复流量。
+
+### 回退
+
+```bash
+./scripts/compiler status
+./scripts/compiler rollback
+```
+
+保留最新获批 HEAD。上一份选定快照可能从未运行，先对照发布记录。含撤销项、摘要变化或没有合格快照时停止。回退成功后使用配套镜像人工启用。
+
+### 人工启用与确认
+
+先确认选定路径和审批记录一致。下列命令只重建 verification，可能短暂中断服务。
+
+```bash
+./scripts/compiler verify &&
+docker compose up -d --no-deps --force-recreate verification &&
+docker compose ps verification &&
+docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' "$(docker compose ps -q verification)"
+```
+
+任一步失败都会停止后续命令。确认服务健康，五个编译器挂载来自同一选定快照且 `RW` 均为 `false`。用已知合约验证并回读。记录提交号、镜像摘要及快照路径。重建失败时先确认实际运行状态，不要仅凭 `status` 判断发布成功。
