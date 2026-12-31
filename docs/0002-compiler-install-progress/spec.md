@@ -1,14 +1,14 @@
 # 编译器快照安装进度输出规格
 
-安装工具默认保持现有输出行为。调用方显式传入 `--verbose` 后，工具在处理清单中的每个文件时输出可读的阶段进度。
+`scripts/compiler` 默认保持现有输出行为。调用方显式传入 `--verbose` 后，长时间运行命令在处理清单、访问上游和校验文件时输出可读的阶段进度。
 
 ## 范围
 
-- 支持 `scripts/compiler install --verbose`。
+- 支持 `scripts/compiler install --verbose`、`update --verbose`、`check --verbose`、`add --verbose`、`revoke --verbose` 和 `verify --verbose`。
 - 详细输出包含当前序号、清单总数、文件键和动作（复用或下载）。
 - 每个文件完成摘要校验后输出完成事件。
 - 默认模式不输出逐文件中间日志。
-- `--verify-only` 也接受 `--verbose`，对验证中的每个文件输出进度。
+- `verify --verbose` 对验证中的每个文件输出进度。
 - 下载仍由现有静默 `curl` 执行，不显示字节级进度条。
 
 ## 验收条件
