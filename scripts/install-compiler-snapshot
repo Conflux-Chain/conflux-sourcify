@@ -51,7 +51,7 @@ def check_file(path, digest, executable):
         raise ValueError(f"Digest mismatch: {path}")
 
 
-def verify(path, data):
+def verify(path, data, verbose=False):
     directory(path)
     entries = parse(data)
     if set(os.listdir(path)) != FOLDERS | {MANIFEST.name}:
@@ -65,8 +65,13 @@ def verify(path, data):
         names = {k.split("/")[1] for k in entries if k.startswith(folder + "/")}
         if names != set(os.listdir(repo)):
             raise ValueError(f"Missing or extra files: {folder}")
-    for key, expected in entries.items():
+    total = len(entries)
+    for index, (key, expected) in enumerate(entries.items(), 1):
+        if verbose:
+            print(f"[{index}/{total}] verifying {key}")
         check_file(path / key, expected, not key.startswith("js/"))
+        if verbose:
+            print(f"[{index}/{total}] verified {key}")
     return entries
 
 
@@ -74,7 +79,7 @@ def download(key, target):
     curl(source(key), "--output", str(target))
 
 
-def stage(store, commit, data, previous=None):
+def stage(store, commit, data, previous=None, verbose=False):
     entries = parse(data)
     old = recorded(store, previous) if previous else {}
     copied = 0
@@ -83,16 +88,23 @@ def stage(store, commit, data, previous=None):
         path.mkdir(mode=0o755)
         for folder in FOLDERS:
             (path / folder).mkdir()
-        for key, digest in entries.items():
+        total = len(entries)
+        for index, (key, digest) in enumerate(entries.items(), 1):
             target = path / key
             if old.get(key) == digest:
+                if verbose:
+                    print(f"[{index}/{total}] reusing {key}")
                 shutil.copyfile(previous / key, target)
                 copied += 1
             else:
+                if verbose:
+                    print(f"[{index}/{total}] downloading {key}")
                 download(key, target)
             regular(target)
             target.chmod(0o444 if key.startswith("js/") else 0o555)
             check_file(target, digest, not key.startswith("js/"))
+            if verbose:
+                print(f"[{index}/{total}] verified {key}")
         manifest = path / MANIFEST.name
         manifest.write_bytes(data)
         manifest.chmod(0o444)
@@ -105,10 +117,10 @@ def stage(store, commit, data, previous=None):
     return final
 
 
-def recorded(store, path):
+def recorded(store, path, verbose=False):
     if path.parent != store:
         raise ValueError("Snapshot outside compiler store")
-    return verify(path, pinned_manifest(path.name.split("-")[0]))
+    return verify(path, pinned_manifest(path.name.split("-")[0]), verbose=verbose)
 
 
 def run(args):
@@ -126,7 +138,7 @@ def run(args):
         if not current:
             raise ValueError("Set COMPILER_SNAPSHOT to the recorded absolute path")
         result = Path(current)
-        active = recorded(store, result)
+        active = recorded(store, result, verbose=getattr(args, "verbose", False))
         approved = parse(data)
         if not active.items() <= approved.items():
             raise ValueError("Snapshot includes a revoked or changed entry")
@@ -139,7 +151,7 @@ def run(args):
         if (ROOT / MANIFEST).read_bytes() != data:
             raise ValueError("Working manifest differs from approved Git content")
         previous = Path(current) if current and not args.fresh else None
-        result = stage(store, commit, data, previous)
+        result = stage(store, commit, data, previous, verbose=getattr(args, "verbose", False))
     print("Manifest SHA-256:", hashlib.sha256(data).hexdigest())
     print("Snapshot:", result)
 
@@ -149,6 +161,7 @@ if __name__ == "__main__":
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--fresh", action="store_true", help="do not read any old snapshot")
     action.add_argument("--verify-only", action="store_true", help="verify without installing")
+    parser.add_argument("--verbose", action="store_true", help="print per-file progress")
     try:
         run(parser.parse_args())
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:

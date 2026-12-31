@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from contextlib import redirect_stdout
+from io import StringIO
 
 from test_manifest import FE, JS, BIN, m, tool
 
@@ -47,15 +49,36 @@ class SnapshotTest(unittest.TestCase):
                  "commit", "-qm", "fixture")
         self.approval.write_text(self.git("rev-parse", "HEAD"))
 
-    def stage(self, fresh=False, verify=False):
+    def stage(self, fresh=False, verify=False, verbose=False):
         before = set(self.store.iterdir())
-        install.run(type("Args", (), dict(fresh=fresh, verify_only=verify)))
+        install.run(type("Args", (), dict(fresh=fresh, verify_only=verify, verbose=verbose)))
         new = set(self.store.iterdir()) - before
         if verify:
             self.assertFalse(new)
             return
         self.assertEqual(len(new), 1)
         return new.pop()
+
+    def test_verbose_install_and_verify_progress(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            snapshot = self.stage(verbose=True)
+        text = output.getvalue()
+        self.assertIn("[1/1] downloading " + FE, text)
+        self.assertIn("[1/1] verified " + FE, text)
+        os.environ["COMPILER_SNAPSHOT"] = str(snapshot)
+        output = StringIO()
+        with redirect_stdout(output):
+            self.stage(verify=True, verbose=True)
+        text = output.getvalue()
+        self.assertIn("[1/1] verifying " + FE, text)
+        self.assertIn("[1/1] verified " + FE, text)
+
+    def test_default_mode_has_no_per_file_progress(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            self.stage()
+        self.assertNotIn("[1/1]", output.getvalue())
 
     def test_incremental_and_revoked_rollback(self):
         first = self.stage()
