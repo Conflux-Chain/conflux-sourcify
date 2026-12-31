@@ -2,15 +2,12 @@
 import argparse
 import importlib.machinery
 import importlib.util
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-import compiler_manifest as m
 
 
 def tool(name):
@@ -20,7 +17,7 @@ def tool(name):
     return module
 
 
-update = tool("update-compiler-manifest")
+m = update = tool("compiler")
 V = "0.8.26+commit.8a97fa7a"
 JS, BIN = m.keys("solidity", V)
 FE, = m.keys("fe", "26.0.0")

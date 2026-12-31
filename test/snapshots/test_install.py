@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from test_manifest import FE, JS, BIN, m, tool
+from test_manifest import FE, JS, BIN, m
 
-install = tool("install-compiler-snapshot")
+install = m
 
 
 def data(keys):
