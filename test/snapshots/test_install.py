@@ -27,7 +27,6 @@ class SnapshotTest(unittest.TestCase):
         self.git("init", "-q")
         self.path = self.repo / m.MANIFEST
         self.path.parent.mkdir(parents=True)
-        self.approval = self.store / "approved-commit"
         self.commit([FE])
         for ctx in (patch.object(install, "ROOT", self.repo),
                     patch.dict(os.environ, COMPILER_STORE=str(self.store), COMPILER_SNAPSHOT="")):
@@ -45,11 +44,10 @@ class SnapshotTest(unittest.TestCase):
         self.git("add", str(m.MANIFEST))
         self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                  "commit", "-qm", "fixture")
-        self.approval.write_text(self.git("rev-parse", "HEAD"))
 
-    def stage(self, fresh=False, verify=False):
+    def stage(self, fresh=False, verify=False, commit=None):
         before = set(self.store.iterdir())
-        install.run(type("Args", (), dict(fresh=fresh, verify_only=verify)))
+        install.run(type("Args", (), dict(fresh=fresh, verify_only=verify, commit=commit)))
         new = set(self.store.iterdir()) - before
         if verify:
             self.assertFalse(new)
@@ -80,16 +78,28 @@ class SnapshotTest(unittest.TestCase):
         self.stage(verify=True)
         self.assertEqual(self.download.call_count, 2)
 
-    def test_dirty_or_unapproved_checkout(self):
+    def test_default_head_and_explicit_commit(self):
+        head = self.git("rev-parse", "HEAD")
+        for commit in (None, head):
+            snapshot = self.stage(commit=commit)
+            self.assertTrue(snapshot.name.startswith(head + "-"))
+            os.environ["COMPILER_SNAPSHOT"] = str(snapshot)
+            self.stage(verify=True, commit=commit)
+        self.assertEqual(self.download.call_count, 1)
+
+    def test_dirty_checkout_and_mismatched_commit(self):
         self.path.write_bytes(data([JS]))
         with self.assertRaisesRegex(ValueError, "clean checkout"):
             self.stage()
-        old = self.approval.read_text()
+        old = self.git("rev-parse", "HEAD")
         self.commit([JS])
-        self.approval.write_text(old)
-        with self.assertRaisesRegex(ValueError, "clean checkout"):
-            self.stage()
+        for commit in (old, old[:8], "", "main"):
+            for options in ({}, {"fresh": True}, {"verify": True}):
+                with self.subTest(commit=commit, options=options):
+                    with self.assertRaisesRegex(ValueError, "HEAD"):
+                        self.stage(commit=commit, **options)
         self.download.assert_not_called()
+        self.assertFalse(list(self.store.iterdir()))
 
     def test_failure_does_not_publish(self):
         active = self.stage()

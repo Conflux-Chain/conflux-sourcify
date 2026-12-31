@@ -116,10 +116,9 @@ def run(args):
     directory(store)
     if store == ROOT or ROOT in store.parents or store.stat().st_mode & 0o022:
         raise ValueError("Use a private compiler store outside the Git checkout")
-    approval = store / "approved-commit"
-    if regular(approval).st_mode & 0o022:
-        raise ValueError("Approval must not be group or world writable")
-    commit = approval.read_text().strip()
+    commit = git("rev-parse", "HEAD").decode().strip()
+    if args.commit is not None and args.commit != commit:
+        raise ValueError(f"Expected --commit to match the full HEAD SHA ({commit})")
     data = pinned_manifest(commit)
     current = os.environ.get("COMPILER_SNAPSHOT")
     if args.verify_only:
@@ -133,19 +132,22 @@ def run(args):
         print(f"Verified {len(active)} entries")
         data = (result / MANIFEST.name).read_bytes()
     else:
-        if git("rev-parse", "HEAD").decode().strip() != commit or git("status", "--porcelain"):
+        if git("status", "--porcelain"):
             raise ValueError("Use a clean checkout of the approved commit")
         regular(ROOT / MANIFEST)
         if (ROOT / MANIFEST).read_bytes() != data:
             raise ValueError("Working manifest differs from approved Git content")
         previous = Path(current) if current and not args.fresh else None
         result = stage(store, commit, data, previous)
+    print("Policy commit:", commit)
     print("Manifest SHA-256:", hashlib.sha256(data).hexdigest())
     print("Snapshot:", result)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--commit", metavar="SHA",
+                        help="require HEAD to match this full Git SHA (default: use HEAD)")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--fresh", action="store_true", help="do not read any old snapshot")
     action.add_argument("--verify-only", action="store_true", help="verify without installing")
