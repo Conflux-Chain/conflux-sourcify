@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from contextlib import redirect_stdout
+from io import StringIO
 
 from test_manifest import FE, JS, BIN, m
 
@@ -52,12 +54,12 @@ class SnapshotTest(unittest.TestCase):
         self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                  "commit", "-qm", "fixture")
 
-    def stage(self, fresh=False, verify=False, commit=None):
+    def stage(self, fresh=False, verify=False, commit=None, verbose=False):
         before = set(self.store.iterdir())
         args = ["verify" if verify else "install"]
         if commit is not None:
             args.extend(["--commit", commit])
-        install.main(args + (["--fresh"] if fresh else []))
+        install.main(args + (["--fresh"] if fresh else []) + (["--verbose"] if verbose else []))
         new = set(self.store.iterdir()) - before
         if verify:
             self.assertFalse(new)
@@ -66,6 +68,26 @@ class SnapshotTest(unittest.TestCase):
             return Path(m.read_config()[1]["COMPILER_SNAPSHOT"])
         self.assertEqual(len(new), 1)
         return new.pop()
+
+    def test_verbose_install_and_verify_progress(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            self.stage()
+        self.assertNotIn("[1/1]", output.getvalue())
+        output = StringIO()
+        with redirect_stdout(output):
+            self.stage(verify=True, verbose=True)
+        text = output.getvalue()
+        self.assertIn("[1/1] verifying " + FE, text)
+        self.assertIn("[1/1] verified " + FE, text)
+
+    def test_verbose_install_reports_download(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            self.stage(verbose=True)
+        text = output.getvalue()
+        self.assertIn("[1/1] downloading " + FE, text)
+        self.assertIn("[1/1] verified " + FE, text)
 
     def test_incremental_and_revoked_rollback(self):
         first = self.stage()

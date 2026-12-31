@@ -140,7 +140,9 @@ def github_index(language, releases):
             yield key, digest[7:] if digest else None
 
 
-def catalog(language):
+def catalog(language, verbose=False):
+    if verbose:
+        print(f"[catalog] querying {language}")
     if language == "solidity":
         items = {}
         for folder, platform in PLATFORMS.items():
@@ -182,7 +184,7 @@ def update(path, args):
     entries = parse(path.read_bytes()) if path.exists() else {}
     if args.check:
         for language in ("solidity", "fe", "vyper"):
-            upstream = catalog(language)
+            upstream = catalog(language, getattr(args, "verbose", False))
             compare(entries, upstream, language)
             for key in sorted(upstream.keys() - entries.keys()):
                 status = "candidate" if upstream[key] else "missing digest"
@@ -191,7 +193,7 @@ def update(path, args):
                 print(status, key, upstream[key] or "")
         return
     language, version = args.add or args.revoke
-    upstream = entries if args.revoke else catalog(language)
+    upstream = entries if args.revoke else catalog(language, getattr(args, "verbose", False))
     selected = keys(language, resolve_version(language, version, upstream))
     if args.revoke:
         if not any(key in entries for key in selected):
@@ -251,7 +253,7 @@ def check_file(path, digest, executable):
         raise ValueError(f"Digest mismatch: {path}")
 
 
-def verify(path, data):
+def verify(path, data, verbose=False):
     directory(path)
     entries = parse(data)
     if set(os.listdir(path)) != FOLDERS | {MANIFEST.name}:
@@ -265,8 +267,13 @@ def verify(path, data):
         names = {k.split("/")[1] for k in entries if k.startswith(folder + "/")}
         if names != set(os.listdir(repo)):
             raise ValueError(f"Missing or extra files: {folder}")
-    for key, expected in entries.items():
+    total = len(entries)
+    for index, (key, expected) in enumerate(entries.items(), 1):
+        if verbose:
+            print(f"[{index}/{total}] verifying {key}")
         check_file(path / key, expected, not key.startswith("js/"))
+        if verbose:
+            print(f"[{index}/{total}] verified {key}")
     return entries
 
 
@@ -364,7 +371,7 @@ def staging(store, data):
     return store / (".stage-" + hashlib.sha256(data).hexdigest())
 
 
-def stage(store, commit, data, previous=None, fresh=False):
+def stage(store, commit, data, previous=None, fresh=False, verbose=False):
     entries = parse(data)
     old = recorded(store, previous) if previous and not fresh else {}
     if old == entries and (previous / MANIFEST.name).read_bytes() == data:
@@ -382,9 +389,14 @@ def stage(store, commit, data, previous=None, fresh=False):
     discard_partial(path / ".part")
     discard_partial(path / ".headers")
     copied = downloaded = 0
+    total = len(entries)
     for done, (key, digest) in enumerate(entries.items()):
+        index = done + 1
         target = path / key
         try:
+            if verbose:
+                action = "reusing" if old.get(key) == digest and not target.exists() else ("checking" if target.exists() else "downloading")
+                print(f"[{index}/{total}] {action} {key}")
             if target.exists() or target.is_symlink():
                 check_file(target, digest, not key.startswith("js/"))
             elif old.get(key) == digest:
@@ -393,6 +405,8 @@ def stage(store, commit, data, previous=None, fresh=False):
             else:
                 download_verified(key, digest, target)
                 downloaded += 1
+            if verbose:
+                print(f"[{index}/{total}] verified {key}")
         except (ValueError, OSError) as error:
             hint = " --fresh" if fresh else ""
             raise ValueError(f"{key} ({done}/{len(entries)}): {error}. "
@@ -404,17 +418,17 @@ def stage(store, commit, data, previous=None, fresh=False):
             file.write(data)
         part.chmod(0o444)
         part.rename(manifest)
-    verify(path, data)
+    verify(path, data, verbose=verbose)
     final = store / f"{commit}-{uuid.uuid4().hex}"
     path.rename(final)
     print(f"Copied {copied}, downloaded {downloaded}, verified {len(entries)}")
     return final
 
 
-def recorded(store, path):
+def recorded(store, path, verbose=False):
     if path.parent != store:
         raise ValueError("Snapshot outside compiler store")
-    return verify(path, pinned_manifest(path.name.split("-")[0]))
+    return verify(path, pinned_manifest(path.name.split("-")[0]), verbose=verbose)
 
 
 CURRENT = "COMPILER_SNAPSHOT"
@@ -477,10 +491,10 @@ def select_snapshot(state, commit, data, target, previous):
             name.unlink()
 
 
-def allowed(store, target, data):
+def allowed(store, target, data, verbose=False):
     if not target:
         raise ValueError("No eligible snapshot selected")
-    entries = recorded(store, target)
+    entries = recorded(store, target, verbose=verbose)
     if not entries.items() <= parse(data).items():
         raise ValueError("Snapshot includes a revoked or changed entry")
     print(f"Verified {len(entries)} entries")
@@ -514,18 +528,18 @@ def sync(args):
     clean(commit, data)
     target = active
     if args.command == "verify":
-        allowed(store, active, data)
+        allowed(store, active, data, verbose=getattr(args, "verbose", False))
     else:
         store.mkdir(mode=0o700, exist_ok=True)
         with lock(ROOT), lock(store):
             if read_config() != state:
                 raise ValueError(".env changed during operation")
             if args.command == "rollback":
-                allowed(store, previous, data)
+                allowed(store, previous, data, verbose=getattr(args, "verbose", False))
                 target = previous
                 select_snapshot(state, commit, data, target, active)
             else:
-                target = stage(store, commit, data, active, args.fresh)
+                target = stage(store, commit, data, active, args.fresh, getattr(args, "verbose", False))
                 try:
                     if target != active:
                         select_snapshot(state, commit, data, target, None if args.fresh else active)
@@ -563,6 +577,8 @@ def main(argv=None):
             cmd.add_argument("--commit", help="require this full Git HEAD SHA")
         if name in ("install", "update"):
             cmd.add_argument("--fresh", action="store_true", help="ignore snapshots and progress")
+        if name in ("install", "update", "verify", "check", "add", "revoke"):
+            cmd.add_argument("--verbose", action="store_true", help="print progress for long-running steps")
     args = parser.parse_args(argv)
     if args.command in ("check", "add", "revoke"):
         args.check = args.command == "check"
