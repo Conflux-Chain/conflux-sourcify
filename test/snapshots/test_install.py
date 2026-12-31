@@ -32,6 +32,7 @@ class SnapshotTest(unittest.TestCase):
                     patch.dict(os.environ, COMPILER_STORE=str(self.store), COMPILER_SNAPSHOT="")):
             ctx.start()
             self.addCleanup(ctx.stop)
+        self.download_original = m.download
         fetch = patch.object(install, "download", side_effect=lambda k, p: p.write_bytes(k.encode()))
         self.download = fetch.start()
         self.addCleanup(fetch.stop)
@@ -111,7 +112,7 @@ class SnapshotTest(unittest.TestCase):
             self.download.side_effect = reason
             with self.assertRaises((ValueError, OSError)):
                 self.stage()
-            self.assertEqual(set(self.store.iterdir()), before)
+            self.assertEqual({p for p in self.store.iterdir() if not p.name.startswith(".")}, before)
             self.assertEqual((active / FE).read_text(), FE)
             self.stage(verify=True)
 
@@ -146,3 +147,57 @@ class SnapshotTest(unittest.TestCase):
                     with self.assertRaises((OSError, ValueError)):
                         self.stage(verify=verify)
                 self.download.assert_not_called()
+
+    def test_resume(self):
+        keys = [m.keys("fe", f"1.0.{i}")[0] for i in range(245)]
+        content = data(keys)
+        stop = sorted(keys)[239]
+
+        def fetch(key, path):
+            path.write_bytes(key.encode())
+            if key == stop:
+                raise m.Transient("timeout")
+
+        with patch.object(m.time, "sleep") as wait:
+            self.download.side_effect = fetch
+            with self.assertRaisesRegex(ValueError, "239/245"):
+                m.stage(self.store, "a"*40, content)
+            self.assertEqual([x.args[0] for x in wait.call_args_list], [1, 2, 4])
+        self.assertEqual(self.download.call_count, 243)
+        self.download.reset_mock()
+        self.download.side_effect = lambda k, p: p.write_bytes(k.encode())
+        m.stage(self.store, "a"*40, content)
+        self.assertEqual(self.download.call_count, 6)
+
+    def test_store(self):
+        self.assertEqual(m.resolve_store(self.repo, {}), self.repo / "exec-compilers")
+        link = self.base / "link"
+        link.symlink_to(self.store)
+        for path in (link, self.repo, self.repo / "other", self.repo.parent):
+            with self.assertRaises(ValueError):
+                m.resolve_store(self.repo, {"COMPILER_STORE": str(path)})
+        with m.lock(self.store), self.assertRaises(BlockingIOError):
+            with m.lock(self.store):
+                self.fail()
+
+    def test_http(self):
+        target = self.store / "file"
+        with patch.object(m.subprocess, "run") as run:
+            for status in (429, 500, 503, 404):
+                run.return_value = subprocess.CompletedProcess([], 22, str(status).encode())
+                with self.assertRaises(m.Transient if status != 404 else ValueError):
+                    self.download_original(FE, target)
+
+    def test_progress(self):
+        content = data([FE])
+        path = m.staging(self.store, content)
+        (path / "fe").mkdir(parents=True)
+        (path / ".part").write_bytes(b"half")
+        (path / FE).write_bytes(b"wrong")
+        (path / FE).chmod(0o555)
+        with self.assertRaisesRegex(ValueError, "Digest mismatch"):
+            m.stage(self.store, "a"*40, content)
+        self.assertFalse((path / ".part").exists())
+        m.stage(self.store, "a"*40, data([FE, JS]))
+        m.stage(self.store, "a"*40, content, fresh=True)
+        self.assertEqual(self.download.call_count, 3)

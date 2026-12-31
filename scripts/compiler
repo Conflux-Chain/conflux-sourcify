@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Manage compiler manifests and select verified snapshots without restarting services."""
 import argparse
+import fcntl
+import time
+import uuid
+from contextlib import contextmanager
 import hashlib
 import os
 import json
@@ -266,38 +270,128 @@ def verify(path, data):
     return entries
 
 
+def resolve_store(root, config):
+    default = root / "exec-compilers"
+    path = Path(config.get("COMPILER_STORE", default))
+    if (not path.is_absolute() or path.resolve() != path or root == path
+            or path in root.parents or (root in path.parents and path != default)):
+        raise ValueError("Use exec-compilers or a dedicated external absolute path")
+    if git("ls-files", "--", "exec-compilers", ".env", ".env.compiler-*"):
+        raise ValueError("Local configuration or storage is tracked by Git")
+    if path.exists():
+        directory(path)
+        if path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o022:
+            raise ValueError("Use a private compiler store owned by the deployer")
+    return path
+
+
+@contextmanager
+def lock(store):
+    fd = os.open(store, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+class Transient(Exception):
+    def __init__(self, message, delay=0):
+        super().__init__(message)
+        self.delay = delay
+
+
 def download(key, target):
-    curl(source(key), "--output", str(target))
+    with tempfile.NamedTemporaryFile(dir=target.parent) as headers:
+        result = subprocess.run([
+            "curl", "-q", "--silent", "--fail", "--location", "--proto", "=https",
+            "--max-redirs", "5", "--max-time", "180", "--max-filesize", "268435456",
+            "--dump-header", headers.name, "--write-out", "%{http_code}",
+            "--output", str(target), source(key),
+        ], stdout=subprocess.PIPE)
+        code = int(result.stdout or 0)
+        if result.returncode == 0 and code == 200:
+            return
+        reason = f"HTTP {code}, curl {result.returncode}"
+        if result.returncode in (5, 6, 7, 18, 28, 52, 55, 56, 92) or (
+                result.returncode == 22 and (code == 429 or 500 <= code < 600)):
+            waits = re.findall(rb"(?im)^retry-after: *([0-9]+)\s*$", headers.read())
+            raise Transient(reason, min(30, int(waits[-1])) if waits else 0)
+        raise ValueError(reason)
 
 
-def stage(store, commit, data, previous=None):
+def discard_partial(path):
+    if path.exists() or path.is_symlink():
+        regular(path)
+        path.unlink()
+
+
+def download_verified(key, digest, target, reuse=None):
+    part = target.parent.parent / ".part"
+    for attempt in range(4):
+        discard_partial(part)
+        try:
+            part.touch(mode=0o600, exist_ok=False)
+            if reuse:
+                shutil.copyfile(reuse, part)
+            else:
+                download(key, part)
+            if not 0 < regular(part).st_size <= 268435456:
+                raise ValueError("Unexpected artifact size")
+            part.chmod(0o444 if key.startswith("js/") else 0o555)
+            check_file(part, digest, not key.startswith("js/"))
+            part.rename(target)
+            return
+        except Transient as error:
+            if attempt == 3:
+                raise ValueError(str(error)) from error
+            time.sleep(max(2 ** attempt, error.delay))
+        finally:
+            discard_partial(part)
+
+
+def staging(store, data):
+    return store / (".stage-" + hashlib.sha256(data).hexdigest())
+
+
+def stage(store, commit, data, previous=None, fresh=False):
     entries = parse(data)
-    old = recorded(store, previous) if previous else {}
-    copied = 0
-    with tempfile.TemporaryDirectory(prefix=".stage-", dir=store) as tmp:
-        path = Path(tmp) / "snapshot"
-        path.mkdir(mode=0o755)
-        for folder in FOLDERS:
-            (path / folder).mkdir()
-        for key, digest in entries.items():
-            target = path / key
-            if old.get(key) == digest:
-                shutil.copyfile(previous / key, target)
+    old = recorded(store, previous) if previous and not fresh else {}
+    path = staging(store, data)
+    if fresh and (path.exists() or path.is_symlink()):
+        path.rename(store / (".unused-" + uuid.uuid4().hex))
+    path.mkdir(mode=0o700, exist_ok=True)
+    directory(path)
+    for folder in FOLDERS:
+        repo = path / folder
+        repo.mkdir(mode=0o755, exist_ok=True)
+        directory(repo)
+    discard_partial(path / ".part")
+    copied = downloaded = 0
+    for done, (key, digest) in enumerate(entries.items()):
+        target = path / key
+        try:
+            if target.exists() or target.is_symlink():
+                check_file(target, digest, not key.startswith("js/"))
+            elif old.get(key) == digest:
+                download_verified(key, digest, target, previous / key)
                 copied += 1
             else:
-                download(key, target)
-            regular(target)
-            target.chmod(0o444 if key.startswith("js/") else 0o555)
-            check_file(target, digest, not key.startswith("js/"))
-        manifest = path / MANIFEST.name
-        manifest.write_bytes(data)
+                download_verified(key, digest, target)
+                downloaded += 1
+        except (ValueError, OSError) as error:
+            hint = " --fresh" if fresh else ""
+            raise ValueError(f"{key} ({done}/{len(entries)}): {error}. "
+                             f"Resolve the cause then run ./scripts/compiler update{hint}") from error
+    manifest = path / MANIFEST.name
+    if not manifest.exists():
+        with manifest.open("xb") as file:
+            file.write(data)
         manifest.chmod(0o444)
-        verify(path, data)
-        final = store / f"{commit}-{Path(tmp).name[7:]}"
-        if final.exists() or final.is_symlink():
-            raise ValueError("Snapshot already exists")
-        path.rename(final)
-    print(f"Copied {copied}, downloaded {len(entries)-copied}, verified {len(entries)}")
+    verify(path, data)
+    final = store / f"{commit}-{uuid.uuid4().hex}"
+    path.rename(final)
+    print(f"Copied {copied}, downloaded {downloaded}, verified {len(entries)}")
     return final
 
 
@@ -334,7 +428,8 @@ def run(args):
         if (ROOT / MANIFEST).read_bytes() != data:
             raise ValueError("Working manifest differs from approved Git content")
         previous = Path(current) if current and not args.fresh else None
-        result = stage(store, commit, data, previous)
+        with lock(store):
+            result = stage(store, commit, data, previous, args.fresh)
     print("Policy commit:", commit)
     print("Manifest SHA-256:", hashlib.sha256(data).hexdigest())
     print("Snapshot:", result)

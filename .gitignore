@@ -11,3 +11,8 @@ push.sh
 /solc-repo/
 /vyper-repo/
 /fe-repo/
+
+exec-compilers/
+.env.compiler-*
+.superpowers/
+/.env
