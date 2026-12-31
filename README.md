@@ -4,9 +4,9 @@ Conflux Sourcify is a Sourcify-compatible smart contract source code verificatio
 
 ## Requirements
 
-- Git
+- Git, curl and Python 3.7+ on a Linux AMD64 host
 - Docker
-- Docker Compose v2.x.x
+- Docker Compose v2 or later
 - An accessible MySQL service
 
 Run the following command to check the Docker Compose version:
@@ -15,9 +15,11 @@ Run the following command to check the Docker Compose version:
 docker compose version
 ```
 
-The output should be `Docker Compose version v2.x.x`. This project uses the `docker compose` subcommand instead of the legacy `docker-compose` command.
+This project uses the `docker compose` subcommand instead of the legacy `docker-compose` command.
 
 ## Deployment
+
+For incident recovery, follow the [first deployment runbook](docs/0001-compiler-security/operations.md#首次部署) before reusing a path. Keep old evidence separate.
 
 ### 1. Clone the Repository
 
@@ -33,7 +35,7 @@ cd /path-to-sourcify
 Docker Compose reads the `.env` file from the project root. Copy the template and then update it as needed:
 
 ```bash
-cp .env-template .env
+install -m 600 .env-template .env
 ```
 
 The MySQL settings are required and must contain valid database connection information:
@@ -57,12 +59,6 @@ SERVER_ENABLE_PROFILE=
 
 HTTP_PROXY=
 
-SOLC_REPO_BIN=./solc-repo/bin
-SOLC_REPO_JS=./solc-repo/js
-VYPER_REPO=./vyper-repo
-FE_REPO=./fe-repo
-COMPILER_MANIFEST=./compiler-manifest.sha256
-
 CHAIN_1_RPC_1=http://test.confluxrpc.com
 CHAIN_1_RPC_2=http://test-internal.confluxrpc.com
 CHAIN_71_RPC_1=http://evmtestnet.confluxrpc.com
@@ -77,14 +73,22 @@ CHAIN_8889_RPC_1=http://net8889eth.confluxrpc.com/
 
 To enable DingTalk or Telegram alerts, or to access an Etherscan API that requires authentication, configure the `DINGTALK_*`, `TELEGRAM_*`, and `ETHERSCAN_API_KEY` variables as needed.
 
-### Preinstall trusted compilers
+### 3. Preinstall trusted compilers
 
-From a clean, approved checkout run `./scripts/compiler install` and
-`./scripts/compiler verify`. Use Git, Python 3.7+ and curl on the host.
-The tool stores snapshots under `exec-compilers/` by default and selects
-one in the local `.env`. It never restarts verification. Follow the
-[runbook](docs/0001-compiler-security/operations.md#t09) for migration,
-external storage, manual activation and rollback.
+Use a clean, approved checkout. Leave all compiler settings unset for
+the default `exec-compilers/` directory. To use external storage, set only
+`COMPILER_STORE` in the local `.env` before installation. The tool records
+`COMPILER_SNAPSHOT` for the next container and `COMPILER_PREVIOUS_SNAPSHOT`
+for rollback. Do not export these variables. Inspect the selection with
+`./scripts/compiler status`. Running containers keep their existing mounts.
+
+```bash
+./scripts/compiler install &&
+./scripts/compiler verify &&
+docker compose --env-file .env config --quiet
+```
+
+Compose requires the selected snapshot even to parse a build command.
 
 | Snapshot entry | Read-only location inside verification |
 | --- | --- |
@@ -108,46 +112,33 @@ Missing files and integrity failures trigger an immediate alert, with identical
 reports suppressed for ten minutes. See the [operator guide](docs/0001-compiler-security/operations.md)
 for triage, manual installation and rollback.
 
-### 3. Build the Image
+### 4. Build and start verification
 
 ```bash
-docker compose build
+docker compose --env-file .env build --pull --no-cache verification &&
+docker compose --env-file .env up -d --no-build --pull never verification
+docker compose ps -a
 ```
 
-### 4. Create the Containers
-
-Create the verification and monitoring containers:
+Wait for a healthy status. Use the configured port if it differs from 17651.
 
 ```bash
-docker compose create verification
-docker compose create monitor
+curl -fsS http://127.0.0.1:17651/health
+curl -fsS http://127.0.0.1:17651/chains
 ```
 
-### 5. Start the Containers
+### 5. Start the monitor
+
+Follow the [runbook](docs/0001-compiler-security/operations.md#首次部署)
+to check the five mounts and verify known contracts before starting the monitor.
 
 ```bash
-docker compose start verification
-docker compose start monitor
+docker compose --env-file .env up -d --no-build --pull never monitor
+docker compose ps -a
+docker compose logs --tail=100 monitor
 ```
 
-### 6. Check the Service Status
-
-```bash
-docker compose ps
-docker compose logs -f verification monitor
-```
-
-The verification service listens on port `17651` by default. Use the health endpoint to confirm that it is available:
-
-```bash
-curl http://127.0.0.1:17651/health
-```
-
-The expected response is:
-
-```text
-Alive and kicking!
-```
+Confirm both image IDs and chain progress before admitting traffic.
 
 ## Running Containers
 
