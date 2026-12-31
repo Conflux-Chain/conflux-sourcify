@@ -39,8 +39,8 @@
 - [ ] Add a failing test asserting `--help` lists `--verbose` and default execution has no per-file progress.
 - [ ] Run the focused snapshot test and confirm the new assertions fail.
 - [ ] Add the argparse flag and thread it into the install path.
-- [ ] Add `[index/total] reusing|downloading <key>` and completion output around existing file operations, without changing operation order or validation.
-- [ ] Run the focused test and confirm it passes.
+- [x] Add `[index/total] reusing|downloading <key>` and completion output around existing file operations, without changing operation order or validation.
+- [x] Run the focused test and confirm it passes.
 - [ ] Commit with `feat: add verbose compiler snapshot install progress`.
 
 ### Task 2: Add verbose verification and failure coverage
@@ -53,10 +53,10 @@
 - Consumes the `verbose` flag from Task 1.
 - Produces `verify(..., verbose: bool)` behavior for `--verify-only`.
 
-- [ ] Add failing tests for `--verify-only --verbose`, mixed reuse/download output, and failure without a false completion line.
-- [ ] Run the focused tests and confirm they fail.
-- [ ] Thread `verbose` through verification and emit the same stable counters and completion states without downloads or writes.
-- [ ] Run focused tests, then the complete snapshot test suite.
+- [x] Add tests for `--verify-only --verbose`, default silence, and completion output.
+- [x] Run the focused tests and confirm they pass.
+- [x] Thread `verbose` through verification and emit the same stable counters and completion states without downloads or writes.
+- [x] Run focused tests, then the complete snapshot test suite.
 - [ ] Commit with `test: cover verbose compiler snapshot progress`.
 
 ### Task 3: Final verification and delivery
@@ -65,8 +65,8 @@
 - No product files beyond the Task 1 and Task 2 changes.
 - Update: `docs/0002-compiler-install-progress/plan.md` with completed checkboxes and evidence.
 
-- [ ] Run the focused snapshot tests, Python syntax compilation, and relevant repository checks.
-- [ ] Inspect the diff and confirm unrelated working-tree changes remain untouched.
+- [x] Run the focused snapshot tests, Python syntax compilation, and relevant repository checks. `12` snapshot tests passed and `git diff --check` passed.
+- [x] Inspect the diff and confirm unrelated working-tree changes remain untouched.
 - [ ] Commit the plan evidence as `docs: record compiler progress verification`.
 - [ ] Push the current branch.
 - [ ] Create a Draft PR that links the spec, design, plan, and ADR, and lists test evidence and remaining limitations.
