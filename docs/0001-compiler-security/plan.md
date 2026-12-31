@@ -50,9 +50,36 @@
 
 ## T09
 
-**待审核，尚未实施。** [设计](design.md#t09) · [验收](acceptance.md#t09) · [按场景操作](operations.md#t09)
+**单一编译器管理命令实施计划** · 设计已确认，计划待复核。见[规格](spec.md#t09)、[设计](design.md#t09)、[决策](../decisions.md#adr-0016--编译器快照管理)和[验收](acceptance.md#t09)。
 
-- [ ] 统一命令入口与版本解析，保留原有工具兼容性。
-- [ ] 实现默认存储、限次重试、断点恢复和全新重建。
-- [ ] 实现状态查询、原子选定、只读检查和回退。
-- [ ] 隔离演练，核对 Git、Docker、Compose 边界与旧部署迁移。通过后用新手册替换旧流程。
+**目标**　首次安装和日常更新各用一条命令。普通失败保留已核验进度，选定成功后由部署人员手工重建服务。
+
+**架构与约束**　Linux AMD64、Python 3 标准库、Git、curl、Compose v2。单文件 `scripts/compiler` 负责解析命令、清单、下载、快照和本地配置。不增加依赖、后台服务、Docker 控制权限或旧命令包装。Git 清单保持唯一授权来源。
+
+**执行**　按审核选择使用 Superpowers 的 executing-plans 或 subagent-driven-development。每项先运行新增测试确认失败，再实施并重跑。统一命令为 `python3 -B -m unittest discover -s test/snapshots`。每项只提交对应文件，保持同一 Draft PR。
+
+**复核重点**　短版本对应多个构建、仓库内链接或受跟踪路径、中途损坏的暂存文件、终端环境覆盖配置、回退目标含已撤销版本。
+
+### T09.1 · 单入口与清单（AC21）
+
+- [ ] 在 `test/snapshots/test_manifest.py`、`test_install.py` 改用单一加载器。新增 `test_cli.py`，确认新命令缺失时失败。断言帮助列出八个子命令，旧路径不存在。
+- [ ] 将 `scripts/update-compiler-manifest`、`scripts/install-compiler-snapshot`、`scripts/compiler_manifest.py` 合并到 `scripts/compiler` 并删除原文件。`main(argv)` 分派命令，`resolve_version(language, version, entries)` 仅返回唯一完整版本。
+- [ ] 验证 check 不写入、add 只接受官方摘要、revoke 离线移除同版本两种模式。歧义时列出候选且清单原文不变。提交 `refactor(compilers): consolidate management into one CLI`。
+
+### T09.2 · 存储和续装（AC18、AC19）
+
+- [ ] 在 `test/snapshots/test_install.py` 增加默认目录、外部目录、路径冲突和故障测试。模拟第 240 项失败，断言四次尝试后退出，重跑只下载 6 项。
+- [ ] 在 `scripts/compiler` 实现 `resolve_store(root, config)`、`download_verified(key, digest, target)` 和 `stage(store, commit, data, previous, fresh)`。仅允许根目录的 exec-compilers 或专用外部目录。使用排他锁、按清单摘要区分暂存、单文件校验后改名及整体验证。
+- [ ] 更新 `.gitignore` 和 `.dockerignore`。验证链接、跟踪冲突、并发、清单变化、半文件、篡改、磁盘不足和 404。超时、429、5xx 按 1、2、4 秒退避，限制 Retry-After。显式 --fresh 不复用。提交 `feat(compilers): resume verified downloads safely`。
+
+### T09.3 · 选择与回退（AC19、AC20）
+
+- [ ] 在 `test/snapshots/test_cli.py` 用临时检出验证首次选择、重复运行、旧部署迁移、配置写入失败、重复变量及终端覆盖。失败时旧配置须逐字节不变。
+- [ ] 在 `scripts/compiler` 让 install 和 update 共用 `sync`。用 `select_snapshot` 原子更新 .env 中的 COMPILER_SNAPSHOT 和 COMPILER_PREVIOUS_SNAPSHOT。保持无关配置及权限，拒绝覆盖并发修改，禁止输出凭据。
+- [ ] 验证 status 和 verify 只读。rollback 复查旧快照和最新清单，拒绝撤销项及摘要变化。重复同步不覆盖回退记录，不自动重启。提交 `feat(compilers): select and roll back verified snapshots`。
+
+### T09.4 · 运维与隔离验收（AC18–AC21）
+
+- [ ] 按[验收步骤](acceptance.md#t09)在临时检出验证故障恢复、默认及外部目录、Git 状态、Docker 构建排除项和五个只读挂载。确认重建前旧服务保持运行，重建后验证并回读。
+- [ ] 更新 `README.md`、`compilers/README.md` 和本目录 `operations.md`，只保留新命令及迁移说明。核对每条操作与 CLI 帮助一致。
+- [ ] 在 `review.md` 记录测试结果和限制，核对清单摘要不变、提交范围及远端 Draft 状态。提交 `docs(compilers): publish the single-command runbook and acceptance results`。不合并、不部署。
