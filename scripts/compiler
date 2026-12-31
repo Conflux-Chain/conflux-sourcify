@@ -140,7 +140,9 @@ def github_index(language, releases):
             yield key, digest[7:] if digest else None
 
 
-def catalog(language):
+def catalog(language, verbose=False):
+    if verbose:
+        print(f"[catalog] querying {language}")
     if language == "solidity":
         items = {}
         for folder, platform in PLATFORMS.items():
@@ -182,7 +184,7 @@ def update(path, args):
     entries = parse(path.read_bytes()) if path.exists() else {}
     if args.check:
         for language in ("solidity", "fe", "vyper"):
-            upstream = catalog(language)
+            upstream = catalog(language, getattr(args, "verbose", False))
             compare(entries, upstream, language)
             for key in sorted(upstream.keys() - entries.keys()):
                 status = "candidate" if upstream[key] else "missing digest"
@@ -191,7 +193,7 @@ def update(path, args):
                 print(status, key, upstream[key] or "")
         return
     language, version = args.add or args.revoke
-    upstream = entries if args.revoke else catalog(language)
+    upstream = entries if args.revoke else catalog(language, getattr(args, "verbose", False))
     selected = keys(language, resolve_version(language, version, upstream))
     if args.revoke:
         if not any(key in entries for key in selected):
@@ -575,8 +577,8 @@ def main(argv=None):
             cmd.add_argument("--commit", help="require this full Git HEAD SHA")
         if name in ("install", "update"):
             cmd.add_argument("--fresh", action="store_true", help="ignore snapshots and progress")
-        if name in ("install", "update", "verify"):
-            cmd.add_argument("--verbose", action="store_true", help="print per-file progress")
+        if name in ("install", "update", "verify", "check", "add", "revoke"):
+            cmd.add_argument("--verbose", action="store_true", help="print progress for long-running steps")
     args = parser.parse_args(argv)
     if args.command in ("check", "add", "revoke"):
         args.check = args.command == "check"
